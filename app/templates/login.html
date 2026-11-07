@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In – NoticeLens Platform{% endblock %}
+
+{% block content %}
+<div class="container-narrow">
+    <div class="form-card">
+        <div class="form-header">
+            <div style="width: 48px; height: 48px; margin: 0 auto 1rem; display: flex; align-items: center; justify-content: center; background: var(--primary-light); border-radius: var(--radius-md);">
+                <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens" width="32" height="32">
+            </div>
+            <h1>Welcome Back</h1>
+            <p>Access your college notices, circular intelligence, and deadline alerts.</p>
+        </div>
+
+        <!-- Quick Demo Switcher -->
+        <div class="demo-accounts-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--navy-800);">
+                <span>🚀 Quick Demo Autofill:</span>
+                <span class="badge badge-primary">One-Click</span>
+            </div>
+            <div class="demo-btn-group">
+                <button type="button" id="fillStudentDemoBtn" class="btn btn-sm btn-secondary" style="flex: 1;">
+                    🎓 Student Account
+                </button>
+                <button type="button" id="fillAdminDemoBtn" class="btn btn-sm btn-secondary" style="flex: 1;">
+                    🛡️ Admin Account
+                </button>
+            </div>
+        </div>
+
+        <form action="{{ url_for('main.handle_login') }}" method="POST">
+            <div class="form-group">
+                <label for="loginEmail" class="form-label">College Email Address</label>
+                <input type="email" id="loginEmail" name="email" class="form-control" placeholder="name@college.edu" required autofocus>
+            </div>
+
+            <div class="form-group">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+                    <label for="loginPassword" class="form-label" style="margin-bottom: 0;">Password</label>
+                    <a href="#" style="font-size: 0.82rem; color: var(--primary);">Forgot password?</a>
+                </div>
+                <input type="password" id="loginPassword" name="password" class="form-control" placeholder="••••••••••••" required>
+            </div>
+
+            <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem;">
+                <input type="checkbox" id="rememberMe" name="remember_me" checked style="accent-color: var(--primary); cursor: pointer;">
+                <label for="rememberMe" style="font-size: 0.88rem; color: var(--navy-700); cursor: pointer;">Remember this device for 30 days</label>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.8rem; font-size: 1rem;">
+                <span>Sign In to NoticeLens</span>
+            </button>
+        </form>
+
+        <div style="margin-top: 2rem; text-align: center; border-top: 1px solid var(--border); padding-top: 1.5rem; font-size: 0.9rem; color: var(--text-muted);">
+            Don't have an institutional account? 
+            <a href="{{ url_for('main.register_page') }}" style="font-weight: 600; color: var(--primary);">Create Student Account</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

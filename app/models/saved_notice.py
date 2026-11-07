@@ -57,3 +57,4 @@ class SavedNotice(db.Model):
 
     def __repr__(self) -> str:
         return f"<SavedNotice id={self.id} user_id={self.user_id} notice_id={self.notice_id}>"
+

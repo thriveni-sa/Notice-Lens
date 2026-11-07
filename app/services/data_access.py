@@ -328,3 +328,4 @@ def set_reminder(user_id: int, notice_id: int, reminder_date: datetime,
 def get_user_reminders(user_id: int) -> List[ReminderSetting]:
     """Retrieve all reminders configured by a user."""
     return ReminderSetting.query.filter_by(user_id=user_id).order_by(ReminderSetting.reminder_date.asc()).all()
+

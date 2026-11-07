@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Student Intelligence Portal – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Welcome & Hero Overview Banner -->
+    <div class="card" style="background: linear-gradient(135deg, #eef2ff 0%, #ffffff 100%); border-left: 5px solid var(--primary); margin-bottom: 2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span class="badge badge-primary" style="margin-bottom: 0.5rem;">Student Notice Stream</span>
+                <h1 style="font-size: 1.85rem; font-weight: 800; color: var(--navy-900);">
+                    Welcome back, {{ student.full_name if student else 'Alex Student' }}!
+                </h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem;">
+                    Department of <strong>{{ student.department if student and student.department else 'Computer Science' }}</strong> • 
+                    Academic Year: <strong>{{ student.academic_year if student and student.academic_year else '3rd Year' }}</strong>
+                </p>
+            </div>
+            <div style="display: flex; gap: 0.75rem;">
+                <a href="#savedNoticesSection" class="btn btn-secondary">
+                    <span>🔖</span> View Saved Notices ({{ saved_notices|length }})
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Metric Cards -->
+    <div class="grid-4" style="margin-bottom: 2rem;">
+        <div class="metric-card">
+            <div class="metric-icon" style="background: #eef2ff; color: var(--primary);">📋</div>
+            <div class="metric-info">
+                <div class="metric-value">{{ stats.total_notices }}</div>
+                <div class="metric-label">Active Notices</div>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon" style="background: #fee2e2; color: var(--danger);">⏰</div>
+            <div class="metric-info">
+                <div class="metric-value">{{ stats.upcoming_deadlines }}</div>
+                <div class="metric-label">Urgent Deadlines (7d)</div>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon" style="background: #fef3c7; color: var(--warning);">🔖</div>
+            <div class="metric-info">
+                <div class="metric-value">{{ saved_notices|length }}</div>
+                <div class="metric-label">Saved Bookmarks</div>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon" style="background: #e0f2fe; color: #0284c7;">🏛️</div>
+            <div class="metric-info">
+                <div class="metric-value">{{ categories|length }}</div>
+                <div class="metric-label">Notice Categories</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <div class="filter-bar">
+        <div class="search-input-wrapper">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="noticeSearchInput" class="search-input" placeholder="Search notices by title, department, or keyword...">
+        </div>
+
+        <select id="departmentFilter" class="select-filter">
+            <option value="all">All Departments</option>
+            <option value="Computer Science">Computer Science & IT</option>
+            <option value="Engineering">Engineering Departments</option>
+            <option value="Campus Wide">Campus Wide</option>
+            <option value="Physical Education">Physical Education & Sports</option>
+        </select>
+    </div>
+
+    <!-- Category Pills -->
+    <div class="category-pills">
+        <button class="category-pill-btn active" data-category="all">All Circulars</button>
+        {% for cat in categories %}
+            <button class="category-pill-btn" data-category="{{ cat.category_name }}">
+                {{ cat.category_name }}
+            </button>
+        {% endfor %}
+    </div>
+
+    <!-- Recent Notices Grid -->
+    <div style="margin-bottom: 3.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+            <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--navy-900);">
+                Published Campus Notices
+            </h2>
+            <span style="font-size: 0.85rem; color: var(--text-muted);">
+                Showing {{ notices|length }} circulars
+            </span>
+        </div>
+
+        <div class="grid-3" id="noticeCardsGrid">
+            {% for notice in notices %}
+                <div class="notice-card" 
+                     data-title="{{ notice.title }}" 
+                     data-department="{{ notice.department or 'Campus Wide' }}"
+                     data-category="{{ notice.category.category_name if notice.category else 'General' }}"
+                     data-description="{{ notice.description or '' }}">
+                    <div>
+                        <div class="notice-card-header">
+                            <span class="badge badge-primary">
+                                {{ notice.category.category_name if notice.category else 'General Notice' }}
+                            </span>
+                            {% if notice.deadline %}
+                                <span class="badge badge-urgent">
+                                    ⏰ Deadline Soon
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <h3 class="notice-title">
+                            <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" style="color: inherit;">
+                                {{ notice.title }}
+                            </a>
+                        </h3>
+
+                        <p class="notice-description">
+                            {{ notice.description or 'No summary available.' }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <div class="notice-meta-list">
+                            {% if notice.department %}
+                                <div class="notice-meta-item">
+                                    <span class="meta-icon">🏢</span>
+                                    <span><strong>Dept:</strong> {{ notice.department }}</span>
+                                </div>
+                            {% endif %}
+                            {% if notice.event_date %}
+                                <div class="notice-meta-item">
+                                    <span class="meta-icon">📅</span>
+                                    <span><strong>Event:</strong> {{ notice.event_date.strftime('%b %d, %Y') }}</span>
+                                </div>
+                            {% endif %}
+                            {% if notice.deadline %}
+                                <div class="notice-meta-item" style="color: var(--danger-text);">
+                                    <span class="meta-icon">⏳</span>
+                                    <span><strong>Deadline:</strong> {{ notice.deadline.strftime('%b %d, %Y') }}</span>
+                                </div>
+                            {% endif %}
+                            {% if notice.venue %}
+                                <div class="notice-meta-item">
+                                    <span class="meta-icon">📍</span>
+                                    <span><strong>Venue:</strong> {{ notice.venue }}</span>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="notice-card-footer">
+                            <button type="button" 
+                                    class="btn-save {% if notice.id in saved_notice_ids %}saved{% endif %}" 
+                                    data-notice-id="{{ notice.id }}">
+                                {% if notice.id in saved_notice_ids %}
+                                    <span>★</span> Saved
+                                {% else %}
+                                    <span>🔖</span> Save Notice
+                                {% endif %}
+                            </button>
+
+                            <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-primary">
+                                View Intelligence <span>→</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Saved Notices Section -->
+    <div id="savedNoticesSection" class="card" style="margin-bottom: 2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                <span style="font-size: 1.5rem;">🔖</span>
+                <div>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900);">My Saved Notices</h2>
+                    <p style="color: var(--text-muted); font-size: 0.85rem;">Quick bookmarks for offline recall and tracking.</p>
+                </div>
+            </div>
+            <span class="badge badge-neutral">{{ saved_notices|length }} Saved</span>
+        </div>
+
+        {% if saved_notices %}
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                {% for item in saved_notices %}
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.2rem; background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); flex-wrap: wrap; gap: 0.75rem;">
+                        <div>
+                            <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" style="font-weight: 600; color: var(--navy-900);">
+                                {{ item.notice.title }}
+                            </a>
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                Saved on {{ item.saved_at.strftime('%b %d, %Y') }} • 
+                                Category: {{ item.notice.category.category_name if item.notice.category else 'General' }}
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" class="btn btn-sm btn-secondary">
+                                Open
+                            </a>
+                            <button type="button" class="btn btn-sm btn-save saved" data-notice-id="{{ item.notice.id }}">
+                                <span>★</span> Saved
+                            </button>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 2rem;">
+                You haven't bookmarked any circulars yet. Click "Save Notice" on any card above to track it here.
+            </p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

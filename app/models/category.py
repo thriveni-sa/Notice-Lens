@@ -36,3 +36,4 @@ class Category(db.Model):
 
     def __repr__(self) -> str:
         return f"<Category id={self.id} name='{self.category_name}'>"
+

@@ -1,93 +1,194 @@
 {% extends "base.html" %}
 
+{% block title %}NoticeLens – College Notice Intelligence Platform{% endblock %}
+
 {% block content %}
-<div class="hero-section">
-    <div class="hero-content">
-        <span class="hero-pill">🚀 Project Initialized Successfully</span>
-        <h1 class="hero-title">College Notice <span class="gradient-text">Intelligence Platform</span></h1>
-        <p class="hero-subtitle">
-            NoticeLens digitizes, processes, and extracts actionable intelligence from campus notices
-            using OCR, natural language categorization, and intelligent search.
+<!-- Hero Section -->
+<section class="hero">
+    <div class="hero-pill">
+        <span>⚡</span>
+        <span>AI & OCR Driven Campus Notice Intelligence</span>
+    </div>
+
+    <h1 class="hero-title">
+        Transform College Circulars into <span class="gradient-text">Actionable Intelligence</span>
+    </h1>
+
+    <p class="hero-subtitle">
+        Eliminate bulletin board chaos and missed deadlines. NoticeLens ingests, digitizes, 
+        and extracts key dates from campus notices—delivering instant search, personalized feeds, 
+        and proactive deadline alerts.
+    </p>
+
+    <div class="hero-actions">
+        <a href="{{ url_for('main.student_dashboard') }}" class="btn btn-primary btn-lg">
+            <span>🎓</span> Enter Student Portal
+        </a>
+        <a href="{{ url_for('main.admin_dashboard') }}" class="btn btn-secondary btn-lg">
+            <span>🛡️</span> Admin Command Center
+        </a>
+    </div>
+
+    <div class="hero-stats-banner">
+        <div class="hero-stat-item">
+            <div class="hero-stat-value">100%</div>
+            <div class="hero-stat-label">Notice Digitization</div>
+        </div>
+        <div class="hero-stat-item">
+            <div class="hero-stat-value">0</div>
+            <div class="hero-stat-label">Missed Deadlines</div>
+        </div>
+        <div class="hero-stat-item">
+            <div class="hero-stat-value">&lt; 1s</div>
+            <div class="hero-stat-label">Circular Search</div>
+        </div>
+        <div class="hero-stat-item">
+            <div class="hero-stat-value">Role-Based</div>
+            <div class="hero-stat-label">Security & Access</div>
+        </div>
+    </div>
+</section>
+
+<!-- Project Introduction Section -->
+<section class="container" style="padding-top: 4rem; padding-bottom: 3rem;">
+    <div class="section-header">
+        <span class="badge badge-primary" style="margin-bottom: 0.75rem;">The Campus Problem & Solution</span>
+        <h2>Why Traditional Notice Boards Fail</h2>
+        <p>
+            In typical universities, circulars are scattered across physical boards, departmental PDF dumps, 
+            and WhatsApp groups. Students miss crucial scholarship deadlines, exam registrations, and placement drives.
         </p>
-        <div class="hero-actions">
-            <a href="#verification" class="btn btn-primary">Verify Backend Connection</a>
-            <a href="#architecture" class="btn btn-secondary">View Architecture</a>
+    </div>
+
+    <div class="grid-3">
+        <div class="card card-hover" style="border-left: 4px solid var(--danger);">
+            <div style="font-size: 1.75rem; margin-bottom: 0.75rem;">📋</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem;">Information Fragmentation</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                Notices from Exam Cell, Sports Department, and Placement Cell are published independently with no single source of truth.
+            </p>
+        </div>
+
+        <div class="card card-hover" style="border-left: 4px solid var(--warning);">
+            <div style="font-size: 1.75rem; margin-bottom: 0.75rem;">⏳</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem;">Buried Deadlines & Dates</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                Critical submission cut-offs are buried in lengthy multi-page scanned circulars, leading to late fines and missed opportunities.
+            </p>
+        </div>
+
+        <div class="card card-hover" style="border-left: 4px solid var(--success);">
+            <div style="font-size: 1.75rem; margin-bottom: 0.75rem;">💡</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem;">The NoticeLens Solution</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                OCR text extraction pulls out events, deadlines, venues, and eligibility criteria automatically into structured student views.
+            </p>
         </div>
     </div>
-</div>
+</section>
 
-<div class="container" id="verification">
-    <section class="card verification-card">
-        <div class="card-header">
-            <div class="card-title-group">
-                <span class="icon-bubble">⚡</span>
-                <div>
-                    <h2>Frontend & Backend Verification</h2>
-                    <p class="text-muted">Validate active communication between the client interface and Flask server.</p>
-                </div>
-            </div>
-            <div class="status-indicator">
-                <span class="status-dot" id="statusDot"></span>
-                <span class="status-text" id="statusText">Awaiting Test</span>
-            </div>
+<!-- Core Features Section -->
+<section class="container" id="features" style="padding-top: 2rem; padding-bottom: 4rem;">
+    <div class="section-header">
+        <span class="badge badge-primary" style="margin-bottom: 0.75rem;">Key Capabilities</span>
+        <h2>Built for High-Velocity Campus Operations</h2>
+        <p>NoticeLens combines OCR document processing, relational taxonomy, and proactive notifications.</p>
+    </div>
+
+    <div class="grid-3">
+        <div class="feature-card">
+            <div class="feature-icon-box">🔍</div>
+            <h3>OCR Document Digitization</h3>
+            <p>Converts scanned physical circulars, photos, and PDF attachments into searchable full-text records with isolated OCR pipelines.</p>
         </div>
 
-        <div class="card-body">
-            <div class="test-controls">
-                <button id="pingBtn" class="btn btn-primary">
-                    <span id="btnIcon">📡</span> Ping Flask API (/api/health)
-                </button>
-                <button id="systemInfoBtn" class="btn btn-outline">
-                    <span>⚙️</span> Query System Status (/api/status)
-                </button>
-                <span class="latency-label" id="latencyDisplay">Latency: -- ms</span>
-            </div>
-
-            <div class="console-box">
-                <div class="console-header">
-                    <span>Console / API Response Stream</span>
-                    <button id="clearConsoleBtn" class="console-clear-btn">Clear</button>
-                </div>
-                <pre id="consoleOutput" class="console-content">// Click 'Ping Flask API' above to test frontend-backend communication...</pre>
-            </div>
-        </div>
-    </section>
-</div>
-
-<div class="container" id="architecture">
-    <section class="section-title">
-        <h2>Phase 1 Core Architecture & Readiness</h2>
-        <p class="text-muted">Modular, robust architecture configured for rapid extension in Phase 2.</p>
-    </section>
-
-    <div class="grid-cards">
-        <div class="card info-card">
-            <div class="card-icon">🐍</div>
-            <h3>Flask 3.x Application Factory</h3>
-            <p>Constructed with modular Blueprint routing, configuration classes, environment isolation, and strict separation of concerns.</p>
-            <span class="tag">Initialized</span>
+        <div class="feature-card">
+            <div class="feature-icon-box">🏷️</div>
+            <h3>Smart Academic Taxonomy</h3>
+            <p>Notices are structured into Examinations, Placements, Events, Scholarships, and General Circulars with departmental tagging.</p>
         </div>
 
-        <div class="card info-card">
-            <div class="card-icon">🗄️</div>
-            <h3>MySQL / PyMySQL Ready</h3>
-            <p>Configured with SQLAlchemy and pure Python PyMySQL drivers, with dynamic URI loading and development fallback options.</p>
-            <span class="tag">Prepared</span>
+        <div class="feature-card">
+            <div class="feature-icon-box">⏰</div>
+            <h3>Proactive Deadline Tracking</h3>
+            <p>Every extracted deadline comes with approaching alerts, calendar countdown badges, and student reminder alerts.</p>
         </div>
 
-        <div class="card info-card">
-            <div class="card-icon">📄</div>
-            <h3>Decoupled OCR Service</h3>
-            <p>Dedicated <code>OCRService</code> architecture isolating text extraction and document preprocessing from HTTP route handlers.</p>
-            <span class="tag">Isolated</span>
+        <div class="feature-card">
+            <div class="feature-icon-box">🔖</div>
+            <h3>Personalized Bookmarking</h3>
+            <p>Students can save notices to their personal dashboard without duplicates, keeping relevant circulars one click away.</p>
         </div>
 
-        <div class="card info-card">
-            <div class="card-icon">🎨</div>
-            <h3>Modern Vanilla Frontend</h3>
-            <p>Lightweight, zero-dependency HTML5, CSS3 with responsive grid, and asynchronous Fetch API JavaScript integration.</p>
-            <span class="tag">Active</span>
+        <div class="feature-card">
+            <div class="feature-icon-box">🛡️</div>
+            <h3>Role-Based Access Control</h3>
+            <p>Students enjoy frictionless browsing, while administrative staff manage drafts, publications, and category taxonomies securely.</p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon-box">📊</div>
+            <h3>Live Departmental Analytics</h3>
+            <p>Administrators gain visibility into notice distribution, active categories, student engagement, and submission volumes.</p>
         </div>
     </div>
-</div>
+</section>
+
+<!-- How It Works Section -->
+<section class="container" id="how-it-works" style="padding-top: 1rem; padding-bottom: 5rem;">
+    <div class="section-header">
+        <span class="badge badge-primary" style="margin-bottom: 0.75rem;">Seamless Ingestion Workflow</span>
+        <h2>How NoticeLens Works</h2>
+        <p>Three streamlined stages from administrative circular upload to student action.</p>
+    </div>
+
+    <div class="grid-3">
+        <div class="step-card">
+            <div class="step-number">1</div>
+            <div style="font-size: 2.2rem; margin: 1rem 0 0.5rem;">📤</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--navy-900);">Ingest & Upload</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                Administrative staff upload notice documents (PDF, PNG, JPG) with departmental and category tags.
+            </p>
+        </div>
+
+        <div class="step-card">
+            <div class="step-number">2</div>
+            <div style="font-size: 2.2rem; margin: 1rem 0 0.5rem;">⚙️</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--navy-900);">OCR & Extraction</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                The platform analyzes document content, indexing keywords and extracting event dates, venues, and deadlines.
+            </p>
+        </div>
+
+        <div class="step-card">
+            <div class="step-number">3</div>
+            <div style="font-size: 2.2rem; margin: 1rem 0 0.5rem;">📱</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--navy-900);">Broadcast & Alerts</h3>
+            <p style="color: var(--text-muted); font-size: 0.92rem;">
+                Students view structured notice feeds filtered by department, save circulars, and receive countdown alerts.
+            </p>
+        </div>
+    </div>
+</section>
+
+<!-- CTA Callout Banner -->
+<section class="container" style="padding-bottom: 5rem;">
+    <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border-radius: var(--radius-xl); padding: 3.5rem 2rem; text-align: center; color: #ffffff; box-shadow: var(--shadow-xl);">
+        <h2 style="font-size: 2.25rem; font-weight: 800; margin-bottom: 1rem; letter-spacing: -0.02em;">
+            Ready to Experience Intelligent Campus Notices?
+        </h2>
+        <p style="color: #94a3b8; font-size: 1.1rem; max-width: 620px; margin: 0 auto 2rem; line-height: 1.6;">
+            Log in with institutional demo credentials to explore the student portal or the administrator ingestion console.
+        </p>
+        <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{{ url_for('main.login_page') }}" class="btn btn-primary btn-lg">
+                <span>🔐</span> Access NoticeLens Portal
+            </a>
+            <a href="{{ url_for('main.register_page') }}" class="btn btn-secondary btn-lg">
+                <span>📝</span> Student Registration
+            </a>
+        </div>
+    </div>
+</section>
 {% endblock %}

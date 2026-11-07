@@ -65,3 +65,4 @@ def admin_required(f: Callable) -> Callable:
 
         return f(*args, **kwargs)
     return decorated_function
+

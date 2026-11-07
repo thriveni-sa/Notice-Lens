@@ -133,3 +133,4 @@ INSERT INTO users (full_name, email, password_hash, role, department, academic_y
 ('Campus Administrator', 'admin@college.edu', 'scrypt:32768:8:1$n40O3U7156L8gZvh$3be77bf3fb741ce5e4eeb0201389e6eb1b9b9a674faaaae273c52e1f2b60451bfd4f6c44933932822d3b4e6db6509f6d132644ce094a4c688d6ef7d37a2ae55c', 'admin', 'Administration', NULL),
 ('Alice Sharma', 'alice.student@college.edu', 'scrypt:32768:8:1$n40O3U7156L8gZvh$3be77bf3fb741ce5e4eeb0201389e6eb1b9b9a674faaaae273c52e1f2b60451bfd4f6c44933932822d3b4e6db6509f6d132644ce094a4c688d6ef7d37a2ae55c', 'student', 'Computer Science', '3rd Year')
 ON DUPLICATE KEY UPDATE full_name=VALUES(full_name);
+
