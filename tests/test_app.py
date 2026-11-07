@@ -43,6 +43,20 @@ class NoticeLensInitializationTestCase(unittest.TestCase):
         result = ocr.extract_text("non_existent_file.png")
         self.assertFalse(result["success"])
 
+    def test_static_assets(self):
+        """Verify static CSS, JS, and image assets are accessible."""
+        css_resp = self.client.get("/static/css/style.css")
+        self.assertEqual(css_resp.status_code, 200)
+        css_resp.close()
+
+        js_resp = self.client.get("/static/js/main.js")
+        self.assertEqual(js_resp.status_code, 200)
+        js_resp.close()
+
+        logo_resp = self.client.get("/static/images/logo.svg")
+        self.assertEqual(logo_resp.status_code, 200)
+        logo_resp.close()
+
 
 if __name__ == "__main__":
     unittest.main()
