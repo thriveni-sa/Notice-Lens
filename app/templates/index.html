@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hero-section">
+    <div class="hero-content">
+        <span class="hero-pill">🚀 Project Initialized Successfully</span>
+        <h1 class="hero-title">College Notice <span class="gradient-text">Intelligence Platform</span></h1>
+        <p class="hero-subtitle">
+            NoticeLens digitizes, processes, and extracts actionable intelligence from campus notices
+            using OCR, natural language categorization, and intelligent search.
+        </p>
+        <div class="hero-actions">
+            <a href="#verification" class="btn btn-primary">Verify Backend Connection</a>
+            <a href="#architecture" class="btn btn-secondary">View Architecture</a>
+        </div>
+    </div>
+</div>
+
+<div class="container" id="verification">
+    <section class="card verification-card">
+        <div class="card-header">
+            <div class="card-title-group">
+                <span class="icon-bubble">⚡</span>
+                <div>
+                    <h2>Frontend & Backend Verification</h2>
+                    <p class="text-muted">Validate active communication between the client interface and Flask server.</p>
+                </div>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot" id="statusDot"></span>
+                <span class="status-text" id="statusText">Awaiting Test</span>
+            </div>
+        </div>
+
+        <div class="card-body">
+            <div class="test-controls">
+                <button id="pingBtn" class="btn btn-primary">
+                    <span id="btnIcon">📡</span> Ping Flask API (/api/health)
+                </button>
+                <button id="systemInfoBtn" class="btn btn-outline">
+                    <span>⚙️</span> Query System Status (/api/status)
+                </button>
+                <span class="latency-label" id="latencyDisplay">Latency: -- ms</span>
+            </div>
+
+            <div class="console-box">
+                <div class="console-header">
+                    <span>Console / API Response Stream</span>
+                    <button id="clearConsoleBtn" class="console-clear-btn">Clear</button>
+                </div>
+                <pre id="consoleOutput" class="console-content">// Click 'Ping Flask API' above to test frontend-backend communication...</pre>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="container" id="architecture">
+    <section class="section-title">
+        <h2>Phase 1 Core Architecture & Readiness</h2>
+        <p class="text-muted">Modular, robust architecture configured for rapid extension in Phase 2.</p>
+    </section>
+
+    <div class="grid-cards">
+        <div class="card info-card">
+            <div class="card-icon">🐍</div>
+            <h3>Flask 3.x Application Factory</h3>
+            <p>Constructed with modular Blueprint routing, configuration classes, environment isolation, and strict separation of concerns.</p>
+            <span class="tag">Initialized</span>
+        </div>
+
+        <div class="card info-card">
+            <div class="card-icon">🗄️</div>
+            <h3>MySQL / PyMySQL Ready</h3>
+            <p>Configured with SQLAlchemy and pure Python PyMySQL drivers, with dynamic URI loading and development fallback options.</p>
+            <span class="tag">Prepared</span>
+        </div>
+
+        <div class="card info-card">
+            <div class="card-icon">📄</div>
+            <h3>Decoupled OCR Service</h3>
+            <p>Dedicated <code>OCRService</code> architecture isolating text extraction and document preprocessing from HTTP route handlers.</p>
+            <span class="tag">Isolated</span>
+        </div>
+
+        <div class="card info-card">
+            <div class="card-icon">🎨</div>
+            <h3>Modern Vanilla Frontend</h3>
+            <p>Lightweight, zero-dependency HTML5, CSS3 with responsive grid, and asynchronous Fetch API JavaScript integration.</p>
+            <span class="tag">Active</span>
+        </div>
+    </div>
+</div>
+{% endblock %}

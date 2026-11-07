@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="NoticeLens - College Notice Intelligence Platform">
+    <title>{% block title %}NoticeLens - College Notice Intelligence Platform{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-container">
+            <div class="brand">
+                <span class="brand-icon">🔍</span>
+                <span class="brand-name">Notice<span class="highlight">Lens</span></span>
+                <span class="badge badge-phase">Phase 1</span>
+            </div>
+            <nav class="nav-links">
+                <a href="{{ url_for('main.index') }}" class="nav-link active">Home</a>
+                <a href="#architecture" class="nav-link">Architecture</a>
+                <a href="#verification" class="nav-link">System Test</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <div class="footer-container">
+            <p>&copy; 2026 <strong>NoticeLens</strong> — College Notice Intelligence Platform. All rights reserved.</p>
+            <p class="footer-subtext">Engineered with Python Flask, MySQL integration readiness, and modular OCR architecture.</p>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

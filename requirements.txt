@@ -1,0 +1,12 @@
+# Core Web Framework
+Flask>=3.0.0
+python-dotenv>=1.0.1
+Werkzeug>=3.0.1
+
+# Database & ORM (MySQL Integration)
+Flask-SQLAlchemy>=3.1.1
+PyMySQL>=1.1.0
+cryptography>=42.0.0
+
+# Utilities & Development
+requests>=2.31.0
