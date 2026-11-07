@@ -1,8 +1,19 @@
 """
 NoticeLens Data Models Module.
-Prepared for MySQL integration via Flask-SQLAlchemy.
+Exports all relational database models and SQLAlchemy instance.
 """
 from app import db
+from app.models.user import User
+from app.models.category import Category
+from app.models.notice import Notice
+from app.models.saved_notice import SavedNotice
+from app.models.reminder import ReminderSetting
 
-# Placeholder for Phase 2 entities: Notice, Category, Department, User, OCRResult, etc.
-__all__ = ["db"]
+__all__ = [
+    "db",
+    "User",
+    "Category",
+    "Notice",
+    "SavedNotice",
+    "ReminderSetting"
+]

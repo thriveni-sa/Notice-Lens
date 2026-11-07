@@ -1,0 +1,114 @@
+"""
+User Model for NoticeLens.
+Handles user identities, authentication hashes, and role-based permissions.
+"""
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any
+from werkzeug.security import generate_password_hash, check_password_hash
+from app import db
+
+
+class User(db.Model):
+    """User entity representing students, faculty, or system administrators."""
+    __tablename__ = "users"
+
+    ROLE_ADMIN = "admin"
+    ROLE_STUDENT = "student"
+    VALID_ROLES = {ROLE_ADMIN, ROLE_STUDENT}
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    full_name = db.Column(db.String(120), nullable=False)
+    email = db.Column(db.String(150), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default=ROLE_STUDENT, index=True)
+    department = db.Column(db.String(100), nullable=True, index=True)
+    academic_year = db.Column(db.String(50), nullable=True)
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    # Relationships
+    uploaded_notices = db.relationship(
+        "Notice",
+        back_populates="uploader",
+        lazy="dynamic",
+        cascade="all, delete-orphan"
+    )
+    saved_notices = db.relationship(
+        "SavedNotice",
+        back_populates="user",
+        lazy="dynamic",
+        cascade="all, delete-orphan"
+    )
+    reminders = db.relationship(
+        "ReminderSetting",
+        back_populates="user",
+        lazy="dynamic",
+        cascade="all, delete-orphan"
+    )
+
+    def __init__(self, full_name: str, email: str, role: str = ROLE_STUDENT,
+                 department: Optional[str] = None, academic_year: Optional[str] = None,
+                 password: Optional[str] = None):
+        self.full_name = full_name.strip()
+        self.email = email.strip().lower()
+        self.role = role.lower() if role in self.VALID_ROLES else self.ROLE_STUDENT
+        self.department = department.strip() if department else None
+        self.academic_year = academic_year.strip() if academic_year else None
+        if password:
+            self.set_password(password)
+
+    def set_password(self, password: str) -> None:
+        """Hash and store the user's password securely (never plaintext)."""
+        if not password or len(password) < 6:
+            raise ValueError("Password must be at least 6 characters long.")
+        self.password_hash = generate_password_hash(password, method="pbkdf2:sha256")
+
+    def check_password(self, password: str) -> bool:
+        """Verify the candidate password against the stored password hash."""
+        if not self.password_hash or not password:
+            return False
+        return check_password_hash(self.password_hash, password)
+
+    @property
+    def is_admin(self) -> bool:
+        """Return True if user possesses administrative privileges."""
+        return self.role == self.ROLE_ADMIN
+
+    @property
+    def is_student(self) -> bool:
+        """Return True if user has standard student role."""
+        return self.role == self.ROLE_STUDENT
+
+    def can_manage_notices(self) -> bool:
+        """Notice lifecycle management is restricted to administrators."""
+        return self.is_admin
+
+    def can_modify_notice(self, notice: Any) -> bool:
+        """
+        Enforce access rule: Students cannot modify admin-only records.
+        Only admins can publish, archive, or edit notice records.
+        """
+        if not self.is_admin:
+            return False
+        return True
+
+    def to_dict(self, include_sensitive: bool = False) -> Dict[str, Any]:
+        """Serialize user object to dictionary."""
+        data = {
+            "id": self.id,
+            "full_name": self.full_name,
+            "email": self.email,
+            "role": self.role,
+            "department": self.department,
+            "academic_year": self.academic_year,
+            "created_at": self.created_at.isoformat() if self.created_at else None
+        }
+        if include_sensitive:
+            data["password_hash"] = self.password_hash
+        return data
+
+    def __repr__(self) -> str:
+        return f"<User id={self.id} email='{self.email}' role='{self.role}'>"

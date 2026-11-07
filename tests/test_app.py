@@ -8,7 +8,18 @@ class NoticeLensInitializationTestCase(unittest.TestCase):
 
     def setUp(self):
         self.app = create_app("testing")
+        self.app_context = self.app.app_context()
+        self.app_context.push()
+        from app import db
+        db.create_all()
         self.client = self.app.test_client()
+
+    def tearDown(self):
+        from app import db
+        db.session.remove()
+        db.drop_all()
+        db.engine.dispose()
+        self.app_context.pop()
 
     def test_homepage_loads(self):
         """Verify the homepage returns 200 OK and renders NoticeLens branding."""
@@ -56,6 +67,16 @@ class NoticeLensInitializationTestCase(unittest.TestCase):
         logo_resp = self.client.get("/static/images/logo.svg")
         self.assertEqual(logo_resp.status_code, 200)
         logo_resp.close()
+
+    def test_categories_and_notices_api(self):
+        """Verify /api/categories and /api/notices return 200 OK."""
+        cat_resp = self.client.get("/api/categories")
+        self.assertEqual(cat_resp.status_code, 200)
+        self.assertTrue(cat_resp.get_json()["success"])
+
+        notice_resp = self.client.get("/api/notices")
+        self.assertEqual(notice_resp.status_code, 200)
+        self.assertTrue(notice_resp.get_json()["success"])
 
 
 if __name__ == "__main__":
