@@ -132,6 +132,12 @@
                                         <a href="{{ url_for('main.review_notice', notice_id=notice.id) }}" class="btn btn-sm btn-outline" title="Edit / Re-verify">
                                             Edit
                                         </a>
+                                        <form action="{{ url_for('main.archive_notice_action', notice_id=notice.id) }}" method="POST" style="display: inline;">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <button type="submit" class="btn btn-sm btn-outline" style="padding: 0.3rem 0.5rem;" title="{{ 'Restore to Published' if notice.status == 'archived' else 'Move to Archives' }}">
+                                                {{ '📂' if notice.status == 'archived' else '📦' }}
+                                            </button>
+                                        </form>
                                     {% endif %}
                                     <form action="{{ url_for('main.delete_notice_action', notice_id=notice.id) }}" method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to permanently delete notice \'{{ notice.title|escape }}\'?');">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

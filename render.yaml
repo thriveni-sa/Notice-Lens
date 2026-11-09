@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: noticelens
+    runtime: python
+    region: oregon
+    plan: free
+    buildCommand: "pip install -r requirements.txt && python init_db.py"
+    startCommand: "gunicorn wsgi:application --bind 0.0.0.0:$PORT --workers 4"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: USE_SQLITE_DEV_FALLBACK
+        value: "True"
+      - key: UPLOAD_FOLDER
+        value: uploads
+      - key: MAX_CONTENT_LENGTH
+        value: "16777216"
+      - key: ALLOWED_EXTENSIONS
+        value: "pdf,png,jpg,jpeg"
+      - key: DB_HOST
+        value: localhost
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        value: noticelens_db
+      - key: DB_USER
+        value: root
+      - key: DB_PASSWORD
+        value: ""

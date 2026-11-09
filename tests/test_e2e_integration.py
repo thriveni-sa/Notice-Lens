@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from PIL import Image
 from pypdf import PdfWriter
 
 from app import create_app, db
@@ -302,6 +303,58 @@ class NoticeLensE2EIntegrationTestCase(unittest.TestCase):
             self.assertEqual(pub_notice.category_id, exam_cat_id)
             self.assertIsNotNone(pub_notice.deadline)
             self.assertIsNotNone(pub_notice.event_date)
+
+        # 4. Admin edits notice via /edit endpoint
+        edit_view_resp = self.client.get(f"/admin/notices/{notice_id}/edit")
+        self.assertEqual(edit_view_resp.status_code, 200)
+
+        # 5. Admin archives notice
+        archive_resp = self.client.post(f"/admin/notices/{notice_id}/archive", follow_redirects=True)
+        self.assertEqual(archive_resp.status_code, 200)
+        with self.app.app_context():
+            arch_notice = db.session.get(Notice, notice_id)
+            self.assertEqual(arch_notice.status, Notice.STATUS_ARCHIVED)
+
+        # 6. Admin restores/unarchives notice
+        restore_resp = self.client.post(f"/admin/notices/{notice_id}/archive", follow_redirects=True)
+        self.assertEqual(restore_resp.status_code, 200)
+        with self.app.app_context():
+            restored_notice = db.session.get(Notice, notice_id)
+            self.assertEqual(restored_notice.status, Notice.STATUS_PUBLISHED)
+
+        # 7. Admin deletes notice and cleans up attachment
+        del_resp = self.client.post(f"/admin/notices/{notice_id}/delete", follow_redirects=True)
+        self.assertEqual(del_resp.status_code, 200)
+        with self.app.app_context():
+            self.assertIsNone(db.session.get(Notice, notice_id))
+
+    def test_e2e_admin_notice_upload_image_workflow(self):
+        """Verify uploading an image circular (PNG/JPG), OCR ingestion, and draft state."""
+        self._login("dean.admin@college.edu", "AdminSecurePassword123!")
+
+        # Create valid image in memory
+        img = Image.new("RGB", (300, 150), color="white")
+        img_byte_arr = io.BytesIO()
+        img.save(img_byte_arr, format="PNG")
+        img_byte_arr.seek(0)
+
+        upload_resp = self.client.post("/admin/notices/upload", data={
+            "title": "Inter-Collegiate Sports Tournament Notice",
+            "department": "Sports & Physical Education",
+            "file": (img_byte_arr, "sports_tournament_notice.png")
+        }, follow_redirects=False)
+
+        self.assertEqual(upload_resp.status_code, 302)
+        self.assertIn("/review", upload_resp.headers["Location"])
+
+        redirect_url = upload_resp.headers["Location"]
+        notice_id = int(redirect_url.split("/notices/")[1].split("/review")[0])
+
+        with self.app.app_context():
+            notice = db.session.get(Notice, notice_id)
+            self.assertIsNotNone(notice)
+            self.assertEqual(notice.status, Notice.STATUS_DRAFT)
+            self.assertEqual(notice.file_type, "png")
 
     # -----------------------------------------------------------------------
     # 5. Student Discovery, Multi-Field Search & Category Filtering

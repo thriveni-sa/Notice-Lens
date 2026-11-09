@@ -16,5 +16,6 @@ pypdf>=4.0.0
 # Utilities & Development
 requests>=2.31.0
 
-# Production WSGI Server
+# Production WSGI Servers
 waitress>=3.0.0
+gunicorn>=21.0.0; sys_platform != 'win32'

@@ -551,11 +551,41 @@ def publish_reviewed_notice(notice_id: int):
         notice.status = Notice.STATUS_PUBLISHED
         db.session.commit()
         flash(f"Notice '{notice.title}' has been verified and published live to students!", "success")
+    elif action == "archive":
+        notice.status = Notice.STATUS_ARCHIVED
+        db.session.commit()
+        flash(f"Notice '{notice.title}' has been moved to archives.", "info")
     else:
         notice.status = Notice.STATUS_DRAFT
         db.session.commit()
         flash(f"Draft changes saved for notice '{notice.title}'.", "info")
 
+    return redirect(url_for("main.admin_dashboard"))
+
+
+@main_bp.route("/admin/notices/<int:notice_id>/edit", methods=["GET"])
+@admin_required
+def edit_notice_action(notice_id: int):
+    """Alias for review_notice to edit notice details."""
+    return review_notice(notice_id)
+
+
+@main_bp.route("/admin/notices/<int:notice_id>/archive", methods=["POST"])
+@admin_required
+def archive_notice_action(notice_id: int):
+    """Archive or un-archive a notice circular."""
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    if notice.status == Notice.STATUS_ARCHIVED:
+        notice.status = Notice.STATUS_PUBLISHED
+        flash(f"Notice '{notice.title}' restored to published stream.", "success")
+    else:
+        notice.status = Notice.STATUS_ARCHIVED
+        flash(f"Notice '{notice.title}' has been archived.", "info")
+
+    db.session.commit()
     return redirect(url_for("main.admin_dashboard"))
 
 
