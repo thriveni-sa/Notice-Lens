@@ -13,11 +13,13 @@ from flask import (
 from werkzeug.utils import secure_filename
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
-from app.models import User, Category, Notice, SavedNotice, ReminderSetting
-from app.services import data_access
+from app.models import User, Category, Notice, SavedNotice, ReminderSetting, Notification
+from app.services import data_access, notification_service
 from app.services.ocr_service import OCRService
 from app.services.categorizer import categorize_notice
 from app.services.personalization import rank_notices_for_student, calculate_notice_relevance
+from app.services.calendar_service import generate_ics_calendar
+from app.services.email_service import send_deadline_email
 from app.utils import validate_file_upload, generate_stored_filename
 from app.utils.security import login_required, admin_required
 from app.utils.validators import (
@@ -233,10 +235,55 @@ def student_dashboard():
     all_ranked = rank_notices_for_student(all_published, student)
     recommended_items = [item for item in all_ranked if item["is_recommended"]][:4]
 
-    # Upcoming campus events
+    # Automatically evaluate pending reminders & approaching deadline alerts
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+    notification_service.generate_reminders_and_alerts(now=now)
+
+    # Dedicated upcoming deadlines with countdown metrics
+    upcoming_deadlines_query = Notice.query.filter(
+        Notice.status == Notice.STATUS_PUBLISHED,
+        Notice.deadline.isnot(None),
+        Notice.deadline >= now
+    ).order_by(Notice.deadline.asc()).limit(8).all()
+
+    upcoming_deadlines_data = []
+    for d_notice in upcoming_deadlines_query:
+        d_naive = d_notice.deadline.replace(tzinfo=None) if d_notice.deadline.tzinfo else d_notice.deadline
+        diff = d_naive - now
+        days_left = diff.days
+        hours_left = max(0, int(diff.total_seconds() // 3600))
+
+        if days_left <= 1:
+            urgency = "critical"
+            badge_label = "Due Within 24h"
+        elif days_left <= 3:
+            urgency = "urgent"
+            badge_label = f"{days_left} Days Left"
+        elif days_left <= 7:
+            urgency = "approaching"
+            badge_label = f"{days_left} Days Left"
+        else:
+            urgency = "normal"
+            badge_label = f"{days_left} Days Left"
+
+        upcoming_deadlines_data.append({
+            "notice": d_notice,
+            "deadline": d_notice.deadline,
+            "days_left": days_left,
+            "hours_left": hours_left,
+            "urgency": urgency,
+            "badge_label": badge_label
+        })
+
+    # Student active reminders and in-app notifications
+    student_reminders = ReminderSetting.query.filter_by(user_id=student.id).order_by(ReminderSetting.reminder_date.asc()).all()
+    reminded_notice_ids = {r.notice_id: r for r in student_reminders if r.is_enabled}
+    student_notifications = notification_service.get_user_notifications(student.id, unread_only=False, limit=10)
+
+    # Upcoming campus events
     upcoming_events = Notice.query.filter(
         Notice.status == Notice.STATUS_PUBLISHED,
+        Notice.event_date.isnot(None),
         Notice.event_date >= now
     ).order_by(Notice.event_date.asc()).limit(5).all()
 
@@ -263,6 +310,10 @@ def student_dashboard():
         ranked_notices=ranked_notices,
         recommended_notices=recommended_items,
         upcoming_events=upcoming_events,
+        upcoming_deadlines=upcoming_deadlines_data,
+        student_reminders=student_reminders,
+        reminded_notice_ids=reminded_notice_ids,
+        student_notifications=student_notifications,
         categories=categories,
         saved_notices=saved_records,
         saved_notice_ids=saved_notice_ids,
@@ -532,31 +583,161 @@ def delete_notice_action(notice_id: int):
 
 
 # ---------------------------------------------------------------------------
-# Student Actions & Reminders
+# Student Actions, Reminders & Calendar Exports (Phase 7)
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/notices/<int:notice_id>/reminder", methods=["POST"])
+@main_bp.route("/notices/<int:notice_id>/reminders", methods=["POST"])
 @login_required
 def create_reminder_action(notice_id: int):
-    """Handle student reminder alert submission (Authenticated Users)."""
+    """
+    Handle student reminder configuration with flexible timing presets:
+    - 24 hours before (1d)
+    - 3 days before (3d)
+    - 1 hour before (1h)
+    - Custom date & time
+    Validates notice is published, has a date, and is not in the past.
+    """
     student = g.current_user
-    reminder_type = request.form.get("reminder_type", "email")
-    reminder_date_str = request.form.get("reminder_date")
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
 
-    if reminder_date_str:
+    if notice.status != Notice.STATUS_PUBLISHED:
+        flash("Reminders can only be scheduled for published circulars.", "warning")
+        return redirect(url_for("main.notice_details", notice_id=notice_id))
+
+    target_date = notice.deadline or notice.event_date
+    if not target_date:
+        flash("This circular does not contain a verified date or deadline to configure reminders.", "warning")
+        return redirect(url_for("main.notice_details", notice_id=notice_id))
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    timing_preset = request.form.get("timing_preset") or request.form.get("reminder_timing", "1d")
+    reminder_type = request.form.get("reminder_type", ReminderSetting.TYPE_IN_APP)
+
+    if timing_preset == "custom":
+        reminder_date_str = request.form.get("custom_reminder_date") or request.form.get("reminder_date")
+        if not reminder_date_str:
+            flash("Please specify a custom reminder date and time.", "danger")
+            return redirect(url_for("main.notice_details", notice_id=notice_id))
         try:
             reminder_date = datetime.fromisoformat(reminder_date_str)
-            data_access.set_reminder(
-                user_id=student.id,
-                notice_id=notice_id,
-                reminder_date=reminder_date,
-                reminder_type=reminder_type
-            )
-            flash("Reminder alert configured successfully.", "success")
-        except Exception:
-            flash("Invalid date format for reminder alert.", "danger")
+        except ValueError:
+            flash("Invalid date format for custom reminder.", "danger")
+            return redirect(url_for("main.notice_details", notice_id=notice_id))
+    elif timing_preset == "3d":
+        reminder_date = target_date - timedelta(days=3)
+    elif timing_preset == "1h":
+        reminder_date = target_date - timedelta(hours=1)
+    else:  # default '1d' -> 24 hours prior
+        reminder_date = target_date - timedelta(days=1)
 
+    try:
+        rem = notification_service.create_reminder(
+            user_id=student.id,
+            notice_id=notice_id,
+            reminder_date=reminder_date,
+            reminder_type=reminder_type,
+            is_enabled=True
+        )
+        flash(f"Reminder set for {reminder_date.strftime('%b %d, %Y at %I:%M %p')}.", "success")
+    except ValueError as val_err:
+        flash(str(val_err), "danger")
+    except Exception as exc:
+        flash("Failed to configure reminder alert.", "danger")
+
+    # If redirected from dashboard or details
+    next_url = request.form.get("next") or request.args.get("next")
+    if next_url and is_safe_redirect_url(next_url):
+        return redirect(next_url)
     return redirect(url_for("main.notice_details", notice_id=notice_id))
+
+
+@main_bp.route("/notices/<int:notice_id>/calendar.ics", methods=["GET"])
+def export_notice_ics(notice_id: int):
+    """
+    Export notice event details into an RFC 5545 iCalendar (.ics) file.
+    Only generates calendar events when a verified date is available.
+    """
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    if not notice.event_date and not notice.deadline:
+        abort(400, description="Notice does not contain a verified calendar date.")
+
+    try:
+        ics_text = generate_ics_calendar(notice)
+    except ValueError as err:
+        abort(400, description=str(err))
+
+    clean_name = secure_filename(notice.title)[:30] or f"notice_{notice.id}"
+    response = current_app.response_class(
+        ics_text,
+        mimetype="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{clean_name}_event.ics"',
+            "Cache-Control": "no-cache"
+        }
+    )
+    return response
+
+
+@main_bp.route("/api/reminders/<int:reminder_id>/toggle", methods=["POST"])
+@login_required
+def toggle_reminder_api(reminder_id: int):
+    """Toggle a student reminder setting on or off."""
+    student = g.current_user
+    rem = notification_service.toggle_reminder(reminder_id, student.id)
+    if not rem:
+        return jsonify({"success": False, "error": "Reminder not found"}), 404
+    return jsonify({"success": True, "is_enabled": rem.is_enabled})
+
+
+@main_bp.route("/api/reminders/<int:reminder_id>/delete", methods=["POST"])
+@login_required
+def delete_reminder_api(reminder_id: int):
+    """Delete a student reminder setting."""
+    student = g.current_user
+    ok = notification_service.delete_reminder(reminder_id, student.id)
+    if not ok:
+        return jsonify({"success": False, "error": "Reminder not found"}), 404
+    flash("Reminder deleted successfully.", "info")
+    if request.is_json:
+        return jsonify({"success": True})
+    return redirect(url_for("main.student_dashboard"))
+
+
+@main_bp.route("/api/notifications", methods=["GET"])
+@login_required
+def get_notifications_api():
+    """Retrieve notifications and unread count for authenticated user."""
+    student = g.current_user
+    notifs = notification_service.get_user_notifications(student.id, unread_only=False, limit=20)
+    return jsonify({
+        "success": True,
+        "unread_count": student.unread_notification_count,
+        "data": [n.to_dict() for n in notifs]
+    }), 200
+
+
+@main_bp.route("/api/notifications/<int:notification_id>/read", methods=["POST"])
+@login_required
+def mark_notification_read_api(notification_id: int):
+    """Mark a specific notification as read."""
+    student = g.current_user
+    ok = notification_service.mark_notification_as_read(notification_id, student.id)
+    return jsonify({"success": ok, "unread_count": student.unread_notification_count})
+
+
+@main_bp.route("/api/notifications/mark-all-read", methods=["POST"])
+@login_required
+def mark_all_read_api():
+    """Mark all notifications as read for current user."""
+    student = g.current_user
+    count = notification_service.mark_all_notifications_as_read(student.id)
+    return jsonify({"success": True, "marked_count": count, "unread_count": 0})
 
 
 # ---------------------------------------------------------------------------

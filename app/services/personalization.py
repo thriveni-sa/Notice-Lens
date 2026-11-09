@@ -120,3 +120,4 @@ def rank_notices_for_student(notices: List[Notice], student: Optional[User]) -> 
         reverse=True
     )
     return ranked
+

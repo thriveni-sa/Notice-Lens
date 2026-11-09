@@ -12,6 +12,7 @@ NoticeLens is an intelligence platform designed to ingest, digitize, categorize,
 - ✅ **Phase 4: Authentication & Role-Based Access Control** (Student registration, Admin/Student login, PBKDF2 password hashing, session management, logout, `@login_required` & `@admin_required` route guards, CSRF synchronizer tokens, input validation, flash alerts, 403 Forbidden pages).
 - ✅ **Phase 5: Notice Upload & OCR Processing** (Document upload in Admin Command Center, Pillow image enhancement pipeline, pypdf embedded extraction, multi-page text aggregation, Tesseract OCR integration, rule-based candidate metadata extractor without fabrication, draft-status enforcement, and administrator review/verification publishing workflow).
 - ✅ **Phase 6: Notice Intelligence and Search** (Automatic rule-based classification across 9 institutional categories, multi-field keyword search across 5 attributes, multi-criteria filtering by category/department/event date/deadline/recency, persistent saved notice bookmarks with duplicate elimination, student personalized relevance scoring by department/academic year/interests without hiding other circulars, and comprehensive Student Dashboard integration).
+- ✅ **Phase 7: Deadline Reminders and Notifications** (Upcoming deadline visual section with countdown metrics and urgency badges, in-app notification engine with 24-hour window duplicate elimination, student reminder preferences with flexible timing presets [1d, 3d, 1h, custom], reminder management [enable/mute toggle, deletion], RFC 5545 iCalendar [.ics] export, and secure environment-variable SMTP email fallback).
 
 ---
 
@@ -30,30 +31,35 @@ Notice/
 ├── README.md                 # Complete documentation and setup guide
 ├── uploads/                  # Notice document and image upload staging folder (UUID-secured)
 │   └── .gitkeep
-├── tests/                    # Automated unit and integration test suite (73 Tests)
+├── tests/                    # Automated unit and integration test suite (84 Tests)
 │   ├── __init__.py
 │   ├── test_app.py           # Web routes, API endpoints, and static assets test cases (6 Tests)
 │   ├── test_database.py      # Database models, CRUD, duplicate prevention & role permissions (11 Tests)
 │   ├── test_pages.py         # SaaS frontend pages and component test cases (8 Tests)
 │   ├── test_auth.py          # Authentication, CSRF, session & access control test cases (13 Tests)
 │   ├── test_ocr_upload.py    # Document upload, OCR preprocessing, rule extraction & review (13 Tests)
-│   └── test_intelligence_search.py # Categorization, search, filters, bookmarks & personalization (22 Tests)
+│   ├── test_intelligence_search.py # Categorization, search, filters, bookmarks & personalization (22 Tests)
+│   └── test_reminders_notifications.py # Deadlines, reminders, notifications, calendar sync & SMTP (11 Tests)
 └── app/                      # Application core package (Application Factory Pattern)
     ├── __init__.py           # Flask app factory, session loading, CSRF hook, error handlers
     ├── models/               # SQLAlchemy ORM relational models
-    │   ├── __init__.py       # Exports: User, Category, Notice, SavedNotice, ReminderSetting
-    │   ├── user.py           # User model with role checks, student interests & PBKDF2 hashing
+    │   ├── __init__.py       # Exports: User, Category, Notice, SavedNotice, ReminderSetting, Notification
+    │   ├── user.py           # User model with role checks, student interests & unread notifications counter
     │   ├── category.py       # Notice categorization taxonomy (9 standard categories)
     │   ├── notice.py         # Notice metadata, OCR extracted text, event dates, deadlines, draft/published status
     │   ├── saved_notice.py   # Bookmarks with UniqueConstraint(user_id, notice_id)
-    │   └── reminder.py       # Deadline & event reminder alert configurations
+    │   ├── reminder.py       # Deadline & event reminder alert configurations
+    │   └── notification.py   # In-app notifications with read states and index optimizations
     ├── routes/               # Modular Blueprint routing layer
     │   ├── __init__.py
-    │   └── main_routes.py    # Route handlers with auth guards, search/filter, personalization, bookmarks
+    │   └── main_routes.py    # Route handlers with auth guards, search/filter, reminders, calendar .ics
     ├── services/             # Decoupled business and processing services
     │   ├── __init__.py
     │   ├── categorizer.py    # Automatic rule-based categorization engine across 9 standard categories
     │   ├── personalization.py# Student relevance scoring (department, academic year, interests, recency)
+    │   ├── notification_service.py # Reminder scanner, in-app notification generator, 24h deduplication
+    │   ├── calendar_service.py # RFC 5545 iCalendar (.ics) generation for Apple/Google/Outlook Calendar
+    │   ├── email_service.py   # SMTP deadline notification service with environment variable fallback
     │   ├── ocr_service.py    # Isolated OCR pipeline (Pillow preprocessing, pypdf, Tesseract)
     │   ├── extractor.py      # Rule-based Information Extractor (Dates, Deadlines, Venues, Eligibility)
     │   └── data_access.py    # Reusable DAL (multi-field search, filtering, bookmarks, transaction safety)
@@ -133,9 +139,45 @@ Allows students to fine-tune circular feeds using combined criteria:
 
 ---
 
-## 🧪 Comprehensive Automated Test Suite (73 Tests)
+## ⏰ Deadline Reminders, Notifications & Calendar Sync (Phase 7)
 
-NoticeLens includes 73 automated tests covering all project phases:
+### 1. Upcoming Deadlines Section
+- **14-Day Visual Window**: Gathers published notices with deadlines or event dates occurring within the next 14 days.
+- **Urgency Buckets & Countdowns**:
+  - `Critical` (&le; 1 Day / &le; 24 Hours): Highlighted in danger red (`Due in 6 hours`, `Due tomorrow`).
+  - `Urgent` (&le; 3 Days): Highlighted in amber warning (`Due in 2 days`).
+  - `Approaching` (&le; 7 Days): Highlighted in primary indigo (`Due in 5 days`).
+  - `Normal` (> 7 Days): Scheduled display.
+- **Direct Actions**: Instant "🔔 Remind Me" modal trigger, RFC 5545 `.ics` export, and full circular viewer.
+
+### 2. In-App Notifications Engine (`app/services/notification_service.py`)
+- **Deduplication Engine**: Enforces a 24-hour deduplication window per notice/user/type so students never receive duplicate notifications for the same notice.
+- **Navbar Bell Dropdown**: Real-time unread counter badge (`current_user.unread_notification_count`), asynchronous dropdown viewer, individual dismiss actions, and "Mark all read" API.
+- **Proactive Deadline Alerts**: Scans approaching deadlines for saved circulars and alerts students 48 hours prior to submission.
+
+### 3. Student Reminder Preferences & Management
+- **Timing Presets**:
+  - `1d` (1 Day / 24 Hours prior - Recommended default)
+  - `3d` (3 Days prior)
+  - `1h` (1 Hour prior)
+  - `custom` (Custom date & time picker prior to deadline)
+- **Delivery Channels**: In-app navigation alerts (`in_app`) and institutional email notifications (`email`).
+- **Full Management**: Students can toggle reminder alerts (`Active` / `Muted`) or delete scheduled reminders directly from their dashboard.
+
+### 4. Calendar Integration: RFC 5545 iCalendar (`.ics`)
+- **Standard Format**: `app/services/calendar_service.py` produces RFC 5545 compliant `.ics` calendar files with `VCALENDAR`, `VEVENT`, UTC formatted timestamps (`DTSTART`, `DTEND`, `DTSTAMP`), `LOCATION`, and `DESCRIPTION`.
+- **Downloadable from Any Notice**: One-click download from notice details, student dashboard cards, or the upcoming deadlines section. Compatible with Apple Calendar, Google Calendar, Outlook, and Thunderbird.
+- **Validation Guard**: Requires a verified deadline or event date; safely rejects dateless notices with HTTP 400.
+
+### 5. SMTP Email Service (`app/services/email_service.py`)
+- **Zero Hardcoded Secrets**: Uses `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_USE_TLS`, and `MAIL_DEFAULT_SENDER`.
+- **Graceful Fallback**: If SMTP is unconfigured in development/testing, it logs mock delivery safely without crashing.
+
+---
+
+## 🧪 Comprehensive Automated Test Suite (84 Tests)
+
+NoticeLens includes 84 automated tests covering all project phases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
@@ -144,12 +186,24 @@ NoticeLens includes 73 automated tests covering all project phases:
 **Results:**
 ```text
 ----------------------------------------------------------------------
-Ran 73 tests in 61.070s
+Ran 84 tests in 74.603s
 
 OK
 ```
 
 #### Test Suite Breakdown:
+- **`tests/test_reminders_notifications.py` (11 Phase 7 Tests)**:
+  - `test_upcoming_deadlines_detection_and_countdown`: Verifies 14-day upcoming deadline window, urgency buckets (critical &le;1d, urgent &le;3d, approaching &le;7d, normal), and exclusion of draft/past notices.
+  - `test_create_reminder_with_timing_presets`: Verifies reminder scheduling with `1d`, `3d`, `1h`, and `custom` presets across `in_app` and `email` channels.
+  - `test_reject_reminder_in_the_past`: Validates rejection of reminders scheduled in the past with clear `ValueError` exception.
+  - `test_reject_reminder_for_draft_or_dateless_notice`: Prohibits scheduling reminders on draft or dateless notices.
+  - `test_in_app_notification_creation_and_duplicate_prevention`: Tests in-app notification generation and 24-hour duplicate prevention.
+  - `test_generate_reminders_and_alerts_scanner`: Verifies triggered reminder settings fire notifications and are marked disabled (`is_enabled=False`).
+  - `test_notification_unread_counter_and_mark_as_read`: Tests unread notification counter badge, single mark-as-read, and mark-all-read endpoints.
+  - `test_calendar_export_rfc_5545`: Tests standard RFC 5545 `.ics` file generation with `VCALENDAR`, `VEVENT`, UTC timestamps, title, venue, and descriptions.
+  - `test_calendar_export_aborts_without_date`: Validates HTTP 400 Bad Request when notice has no verified date.
+  - `test_toggle_and_delete_reminder_api`: Tests reminder muting/unmuting, deletion, and cross-student security isolation.
+  - `test_email_notification_service_fallback`: Confirms SMTP email dispatcher logs mock delivery when credentials are unconfigured without crashing.
 - **`tests/test_intelligence_search.py` (22 Phase 6 Tests)**:
   - `test_initial_categories_seeded`: Validates the 9 institutional categories.
   - `test_automatic_categorization_rules`: Validates rule-based classification across all 9 categories.

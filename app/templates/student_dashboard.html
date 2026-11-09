@@ -66,7 +66,92 @@
         </div>
     </div>
 
-    <!-- SECTION 1: Recommended Notices (Personalized Relevance) -->
+    <!-- SECTION: Upcoming Deadlines & Action Center -->
+    <div class="card" style="margin-bottom: 2.5rem; border-top: 4px solid var(--danger); background: linear-gradient(180deg, #fffafa 0%, #ffffff 120px); border: 1px solid #fed7aa;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+                <span style="font-size: 1.5rem;">⏰</span>
+                <div>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900); margin: 0;">
+                        Upcoming Submission & Event Deadlines
+                    </h2>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.15rem 0 0 0;">
+                        Live deadline countdowns, RFC 5545 calendar sync (.ics), and proactive alerts.
+                    </p>
+                </div>
+            </div>
+            <span class="badge badge-urgent">{{ upcoming_deadlines_data|length }} Approaching</span>
+        </div>
+
+        {% if upcoming_deadlines_data %}
+            <div class="grid-3" style="gap: 1.25rem;">
+                {% for item in upcoming_deadlines_data %}
+                    {% set n = item.notice %}
+                    <div style="background: #ffffff; border: 1px solid {% if item.urgency == 'critical' %}#fca5a5{% elif item.urgency == 'urgent' %}#fed7aa{% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow-sm); transition: transform 0.2s;" onmouseover="this.style.boxShadow='var(--shadow-md)'" onmouseout="this.style.boxShadow='var(--shadow-sm)'">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; gap: 0.5rem; flex-wrap: wrap;">
+                                <span class="badge {% if item.urgency == 'critical' %}badge-danger{% elif item.urgency == 'urgent' %}badge-urgent{% elif item.urgency == 'approaching' %}badge-primary{% else %}badge-neutral{% endif %}" style="font-weight: 700;">
+                                    ⏳ {{ item.badge_label }}
+                                </span>
+                                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">
+                                    {{ n.category.category_name if n.category else 'Notice' }}
+                                </span>
+                            </div>
+
+                            <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.4rem; line-height: 1.35;">
+                                <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="color: var(--navy-900); text-decoration: none;">
+                                    {{ n.title }}
+                                </a>
+                            </h3>
+
+                            <div style="font-size: 0.82rem; color: var(--danger-text); margin-bottom: 0.4rem; font-weight: 600;">
+                                📅 Deadline: {{ n.deadline.strftime('%b %d, %Y (%I:%M %p)') if n.deadline else (n.event_date.strftime('%b %d, %Y') if n.event_date else 'Scheduled') }}
+                            </div>
+
+                            <p style="font-size: 0.82rem; color: var(--navy-700); line-height: 1.45; margin-bottom: 0.75rem;">
+                                {{ n.description or n.extracted_text|truncate(90) if n.extracted_text else 'Official college deadline. See circular details.' }}
+                            </p>
+                        </div>
+
+                        <div style="border-top: 1px solid #f1f5f9; padding-top: 0.75rem; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            <div style="display: flex; gap: 0.35rem; align-items: center;">
+                                {% if n.id in reminded_notice_ids %}
+                                    <span class="badge badge-success" style="font-size: 0.75rem; padding: 0.3rem 0.6rem;">
+                                        🔔 Reminded
+                                    </span>
+                                {% else %}
+                                    <button type="button" 
+                                            class="btn btn-sm btn-outline open-reminder-modal-btn" 
+                                            data-notice-id="{{ n.id }}" 
+                                            data-notice-title="{{ n.title }}"
+                                            style="padding: 0.3rem 0.6rem; font-size: 0.78rem;">
+                                        🔔 Remind Me
+                                    </button>
+                                {% endif %}
+                                <a href="{{ url_for('main.export_notice_ics', notice_id=n.id) }}" 
+                                   class="btn btn-sm btn-secondary" 
+                                   download="notice_{{ n.id }}_event.ics"
+                                   title="Add to Google/Outlook Calendar (.ics)"
+                                   style="padding: 0.3rem 0.6rem; font-size: 0.78rem;">
+                                    📅 .ICS
+                                </a>
+                            </div>
+
+                            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" class="btn btn-sm btn-primary" style="padding: 0.3rem 0.65rem; font-size: 0.78rem;">
+                                View <span>→</span>
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted);">
+                <div style="font-size: 2rem; margin-bottom: 0.5rem;">🎉</div>
+                <div style="font-weight: 600; color: var(--navy-800); margin-bottom: 0.25rem;">No Urgent Deadlines Approaching</div>
+                <p style="font-size: 0.85rem; margin: 0;">You're completely up to date! Deadlines and events scheduled within the next 14 days will automatically appear here.</p>
+            </div>
+        {% endif %}
+    </div>
     {% if recommended_notices %}
         <div class="card" style="background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); margin-bottom: 2.5rem; border: 1px solid #e2e8f0; border-top: 4px solid var(--accent);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
@@ -279,19 +364,40 @@
                                 {% endif %}
                             </div>
 
-                            <div class="notice-card-footer">
-                                <button type="button" 
-                                        class="btn-save {% if notice.id in saved_notice_ids %}saved{% endif %}" 
-                                        data-notice-id="{{ notice.id }}">
-                                    {% if notice.id in saved_notice_ids %}
-                                        <span>★</span> Saved
-                                    {% else %}
-                                        <span>🔖</span> Save Notice
-                                    {% endif %}
-                                </button>
+                            <div class="notice-card-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <div style="display: flex; gap: 0.35rem; align-items: center;">
+                                    <button type="button" 
+                                            class="btn-save {% if notice.id in saved_notice_ids %}saved{% endif %}" 
+                                            data-notice-id="{{ notice.id }}"
+                                            style="padding: 0.3rem 0.6rem; font-size: 0.78rem;">
+                                        {% if notice.id in saved_notice_ids %}
+                                            <span>★</span> Saved
+                                        {% else %}
+                                            <span>🔖</span> Save
+                                        {% endif %}
+                                    </button>
 
-                                <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-primary">
-                                    View Intelligence <span>→</span>
+                                    {% if notice.deadline or notice.event_date %}
+                                        <button type="button" 
+                                                class="btn btn-sm btn-outline open-reminder-modal-btn" 
+                                                data-notice-id="{{ notice.id }}" 
+                                                data-notice-title="{{ notice.title }}" 
+                                                title="Set Deadline Reminder Alert"
+                                                style="padding: 0.3rem 0.5rem; font-size: 0.78rem;">
+                                            🔔
+                                        </button>
+                                        <a href="{{ url_for('main.export_notice_ics', notice_id=notice.id) }}" 
+                                           class="btn btn-sm btn-secondary" 
+                                           download="notice_{{ notice.id }}.ics" 
+                                           title="Export .ics Calendar Event"
+                                           style="padding: 0.3rem 0.5rem; font-size: 0.78rem;">
+                                            📅
+                                        </a>
+                                    {% endif %}
+                                </div>
+
+                                <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-primary" style="padding: 0.3rem 0.65rem; font-size: 0.78rem;">
+                                    View <span>→</span>
                                 </a>
                             </div>
                         </div>
@@ -395,6 +501,80 @@
             {% endif %}
         </div>
     </div>
+
+    <!-- SECTION 6: Student Reminders Management -->
+    <div class="card" style="margin-bottom: 3rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+                <span style="font-size: 1.3rem;">🔔</span>
+                <div>
+                    <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--navy-900); margin: 0;">My Active Reminders & Alerts</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.15rem 0 0 0;">Manage your configured deadline alerts, toggle mute, or download RFC 5545 calendar files.</p>
+                </div>
+            </div>
+            <span class="badge badge-primary" id="activeRemindersCountBadge">{{ student_reminders|length }} Configured</span>
+        </div>
+
+        {% if student_reminders %}
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                {% for rem in student_reminders %}
+                    <div id="reminderRow-{{ rem.id }}" style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.1rem; background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); flex-wrap: wrap; gap: 0.75rem;">
+                        <div style="flex: 1; min-width: 250px;">
+                            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                                <span class="badge {% if rem.is_enabled %}badge-success{% else %}badge-neutral{% endif %}" id="reminderStatusBadge-{{ rem.id }}">
+                                    {{ 'Active' if rem.is_enabled else 'Muted' }}
+                                </span>
+                                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">
+                                    {{ '📧 Email' if rem.reminder_type == 'email' else '🔔 In-App' }}
+                                </span>
+                            </div>
+                            <a href="{{ url_for('main.notice_details', notice_id=rem.notice.id) }}" style="font-weight: 700; color: var(--navy-900); font-size: 0.95rem; text-decoration: none;">
+                                {{ rem.notice.title }}
+                            </a>
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                Alert scheduled for: <strong>{{ rem.reminder_date.strftime('%b %d, %Y at %I:%M %p') }}</strong>
+                                {% if rem.notice.deadline %}
+                                    • Deadline: <strong style="color: var(--danger-text);">{{ rem.notice.deadline.strftime('%b %d, %Y') }}</strong>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.6rem;">
+                            <button type="button" 
+                                    class="btn btn-sm btn-outline toggle-reminder-btn" 
+                                    data-reminder-id="{{ rem.id }}"
+                                    data-enabled="{{ 'true' if rem.is_enabled else 'false' }}"
+                                    style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                                {{ 'Mute Alert' if rem.is_enabled else 'Enable Alert' }}
+                            </button>
+
+                            <form action="{{ url_for('main.delete_reminder_api', reminder_id=rem.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Delete this scheduled reminder?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ url_for('main.student_dashboard') }}">
+                                <button type="submit" class="btn btn-sm btn-secondary" style="color: var(--danger); padding: 0.35rem 0.65rem;" title="Delete reminder">
+                                    🗑️
+                                </button>
+                            </form>
+
+                            {% if rem.notice.deadline or rem.notice.event_date %}
+                                <a href="{{ url_for('main.export_notice_ics', notice_id=rem.notice.id) }}" 
+                                   class="btn btn-sm btn-secondary" 
+                                   download="reminder_{{ rem.notice.id }}.ics"
+                                   title="Add to Calendar (.ics)"
+                                   style="padding: 0.35rem 0.65rem; font-size: 0.8rem;">
+                                    📅
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="color: var(--text-muted); font-size: 0.88rem; text-align: center; padding: 1.5rem 0; margin: 0;">
+                No deadline reminders configured yet. Click <strong>"🔔 Remind Me"</strong> on any notice above to schedule timely notifications.
+            </p>
+        {% endif %}
+    </div>
 </div>
 
 <!-- Modal: Customize Feed Preferences & Interests -->
@@ -434,6 +614,68 @@
     </div>
 </div>
 
+<!-- Modal: Set Deadline Reminder Alert -->
+<div id="dashboardReminderModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3 style="font-size: 1.2rem; font-weight: 700; color: var(--navy-900);">Set Deadline Reminder Alert</h3>
+            <button type="button" id="closeDashboardReminderModalBtn" style="background: transparent; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="dashboardReminderForm" method="POST" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('main.student_dashboard') }}">
+
+                <div style="background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 1rem; margin-bottom: 1.25rem;">
+                    <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Target Notice</div>
+                    <div id="dashboardModalNoticeTitle" style="font-weight: 700; color: var(--navy-900); font-size: 0.95rem; margin-top: 0.2rem;">Notice Title</div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label class="form-label" style="font-weight: 600;">When would you like to receive the alert?</label>
+                    <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.35rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
+                            <input type="radio" name="timing_preset" value="1d" checked onchange="toggleDashboardCustomDate(false)">
+                            <span><strong>1 Day Before</strong> (Recommended – 24 hours prior)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
+                            <input type="radio" name="timing_preset" value="3d" onchange="toggleDashboardCustomDate(false)">
+                            <span><strong>3 Days Before</strong> (Early preparation notice)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
+                            <input type="radio" name="timing_preset" value="1h" onchange="toggleDashboardCustomDate(false)">
+                            <span><strong>1 Hour Before</strong> (Final reminder)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
+                            <input type="radio" name="timing_preset" value="custom" onchange="toggleDashboardCustomDate(true)">
+                            <span><strong>Custom Date & Time</strong></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group" id="dashboardCustomGroup" style="display: none; margin-bottom: 1.25rem;">
+                    <label class="form-label" style="font-weight: 600;">Custom Alert Date & Time</label>
+                    <input type="datetime-local" id="dashboardCustomInput" name="custom_reminder_date" class="form-control">
+                    <small style="color: var(--text-muted); font-size: 0.78rem;">Must be scheduled prior to the deadline and after current time.</small>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label class="form-label" style="font-weight: 600;">Alert Delivery Channel</label>
+                    <select name="reminder_type" class="form-control">
+                        <option value="in_app">🔔 In-App Notification (Top navigation bell)</option>
+                        <option value="email">📧 Institutional Email Notification</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('dashboardReminderModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Schedule Reminder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
 function applyCategoryFilter(catName) {
     const catInput = document.getElementById('categoryParamInput');
@@ -444,7 +686,15 @@ function applyCategoryFilter(catName) {
     }
 }
 
+function toggleDashboardCustomDate(show) {
+    const group = document.getElementById('dashboardCustomGroup');
+    const input = document.getElementById('dashboardCustomInput');
+    if (group) group.style.display = show ? 'block' : 'none';
+    if (input) input.required = show;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    // Feed Preferences Modal
     const openBtn = document.getElementById('openInterestsModalBtn');
     const modal = document.getElementById('interestsModal');
     const closeBtn = document.getElementById('closeInterestsModalBtn');
@@ -455,6 +705,74 @@ document.addEventListener('DOMContentLoaded', () => {
     if (closeBtn && modal) {
         closeBtn.addEventListener('click', () => modal.classList.remove('active'));
     }
+
+    // Set Reminder Modal Triggers
+    const reminderModal = document.getElementById('dashboardReminderModal');
+    const reminderForm = document.getElementById('dashboardReminderForm');
+    const modalNoticeTitle = document.getElementById('dashboardModalNoticeTitle');
+    const closeReminderBtn = document.getElementById('closeDashboardReminderModalBtn');
+
+    document.querySelectorAll('.open-reminder-modal-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const noticeId = btn.dataset.noticeId;
+            const noticeTitle = btn.dataset.noticeTitle || 'Selected Notice';
+
+            if (reminderForm) {
+                reminderForm.action = `/notices/${noticeId}/reminders`;
+            }
+            if (modalNoticeTitle) {
+                modalNoticeTitle.textContent = noticeTitle;
+            }
+            if (reminderModal) {
+                reminderModal.classList.add('active');
+            }
+        });
+    });
+
+    if (closeReminderBtn && reminderModal) {
+        closeReminderBtn.addEventListener('click', () => reminderModal.classList.remove('active'));
+    }
+
+    // Toggle Reminder Active/Muted
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+    document.querySelectorAll('.toggle-reminder-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const reminderId = btn.dataset.reminderId;
+            const currentEnabled = btn.dataset.enabled === 'true';
+
+            try {
+                const resp = await fetch(`/api/reminders/${reminderId}/toggle`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    }
+                });
+
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data.success) {
+                        const newEnabled = data.is_enabled;
+                        btn.dataset.enabled = newEnabled ? 'true' : 'false';
+                        btn.textContent = newEnabled ? 'Mute Alert' : 'Enable Alert';
+
+                        const badge = document.getElementById(`reminderStatusBadge-${reminderId}`);
+                        if (badge) {
+                            badge.className = newEnabled ? 'badge badge-success' : 'badge badge-neutral';
+                            badge.textContent = newEnabled ? 'Active' : 'Muted';
+                        }
+                        if (typeof showToast === 'function') {
+                            showToast(`Reminder alert ${newEnabled ? 'enabled' : 'muted'}.`, 'info');
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to toggle reminder:', err);
+            }
+        });
+    });
 });
 </script>
 {% endblock %}

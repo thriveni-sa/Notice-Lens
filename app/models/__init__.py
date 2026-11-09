@@ -8,6 +8,7 @@ from app.models.category import Category
 from app.models.notice import Notice
 from app.models.saved_notice import SavedNotice
 from app.models.reminder import ReminderSetting
+from app.models.notification import Notification
 
 __all__ = [
     "db",
@@ -15,5 +16,6 @@ __all__ = [
     "Category",
     "Notice",
     "SavedNotice",
-    "ReminderSetting"
+    "ReminderSetting",
+    "Notification"
 ]

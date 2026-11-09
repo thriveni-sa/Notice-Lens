@@ -49,6 +49,12 @@ class User(db.Model):
         lazy="dynamic",
         cascade="all, delete-orphan"
     )
+    notifications = db.relationship(
+        "Notification",
+        back_populates="user",
+        lazy="dynamic",
+        cascade="all, delete-orphan"
+    )
 
     def __init__(self, full_name: str, email: str, role: str = ROLE_STUDENT,
                  department: Optional[str] = None, academic_year: Optional[str] = None,
@@ -90,6 +96,14 @@ class User(db.Model):
     def is_student(self) -> bool:
         """Return True if user has standard student role."""
         return self.role == self.ROLE_STUDENT
+
+    @property
+    def unread_notification_count(self) -> int:
+        """Count of unread in-app alerts for this user."""
+        try:
+            return self.notifications.filter_by(is_read=False).count()
+        except Exception:
+            return 0
 
     def can_manage_notices(self) -> bool:
         """Notice lifecycle management is restricted to administrators."""

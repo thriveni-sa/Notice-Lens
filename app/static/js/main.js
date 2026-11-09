@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initNoticeUploadUI();
     initDemoLogin();
     initSystemProbes();
+    initNotifications();
 });
 
 /**
@@ -380,6 +381,165 @@ function initSystemProbes() {
             if (statusDot) statusDot.className = "status-dot error";
             if (statusText) statusText.textContent = "Error";
             if (consoleOutput) consoleOutput.textContent = `Error connecting to API: ${e.message}`;
+        }
+    });
+}
+
+/**
+ * In-App Notifications Dropdown & Real-Time Alert Manager
+ */
+function initNotifications() {
+    const bellBtn = document.getElementById("notificationBellBtn");
+    const dropdown = document.getElementById("notificationDropdown");
+    const container = document.getElementById("notificationListContainer");
+    const countBadge = document.getElementById("notificationCountBadge");
+    const markAllBtn = document.getElementById("markAllReadBtn");
+
+    if (!bellBtn || !dropdown) return;
+
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+    function updateBadge(unreadCount) {
+        if (!countBadge) return;
+        if (unreadCount > 0) {
+            countBadge.textContent = unreadCount;
+            countBadge.style.display = "flex";
+        } else {
+            countBadge.style.display = "none";
+        }
+    }
+
+    async function loadNotifications() {
+        if (!container) return;
+        container.innerHTML = '<p style="font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 1rem 0;">Loading alerts...</p>';
+
+        try {
+            const resp = await fetch("/api/notifications");
+            if (!resp.ok) throw new Error("Failed to load notifications");
+            const data = await resp.json();
+
+            updateBadge(data.unread_count);
+
+            if (!data.data || data.data.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; padding: 1.5rem 0.5rem; color: var(--text-muted);">
+                        <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">🎉</div>
+                        <div style="font-size: 0.82rem; font-weight: 600;">All caught up!</div>
+                        <p style="font-size: 0.75rem; margin: 0;">No active alerts or upcoming deadlines.</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = "";
+            data.data.forEach(item => {
+                const itemDiv = document.createElement("div");
+                itemDiv.className = `notification-item ${item.is_read ? 'read' : 'unread'}`;
+                itemDiv.style.padding = "0.6rem 0.5rem";
+                itemDiv.style.borderBottom = "1px solid var(--border-light)";
+                itemDiv.style.display = "flex";
+                itemDiv.style.gap = "0.5rem";
+                itemDiv.style.alignItems = "flex-start";
+                if (!item.is_read) {
+                    itemDiv.style.background = "#f8faff";
+                }
+
+                const icon = item.notification_type === "deadline" ? "⏰" : (item.notification_type === "event" ? "📅" : "🔔");
+
+                itemDiv.innerHTML = `
+                    <span style="font-size: 1.1rem; line-height: 1;">${icon}</span>
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-size: 0.82rem; font-weight: ${item.is_read ? '500' : '700'}; color: var(--navy-900);">
+                            ${item.title}
+                        </div>
+                        <div style="font-size: 0.75rem; color: var(--navy-700); margin-top: 0.15rem; line-height: 1.35;">
+                            ${item.message}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.35rem; font-size: 0.7rem; color: var(--text-muted);">
+                            <span>${item.created_at ? new Date(item.created_at).toLocaleDateString() : ''}</span>
+                            <div style="display: flex; gap: 0.4rem;">
+                                ${item.notice_id ? `<a href="/notices/${item.notice_id}" style="color: var(--primary); font-weight: 600;">View</a>` : ''}
+                                ${!item.is_read ? `<button type="button" class="mark-single-read-btn" data-id="${item.id}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; text-decoration: underline; font-size: 0.7rem;">Dismiss</button>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(itemDiv);
+            });
+
+            // Bind single read buttons
+            container.querySelectorAll(".mark-single-read-btn").forEach(btn => {
+                btn.addEventListener("click", async (e) => {
+                    e.stopPropagation();
+                    const notifId = btn.dataset.id;
+                    try {
+                        const r = await fetch(`/api/notifications/${notifId}/read`, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRFToken": csrfToken
+                            }
+                        });
+                        if (r.ok) {
+                            const resData = await r.json();
+                            updateBadge(resData.unread_count);
+                            const row = btn.closest(".notification-item");
+                            if (row) {
+                                row.style.background = "transparent";
+                                btn.remove();
+                            }
+                        }
+                    } catch (err) {
+                        console.error("Failed to mark as read:", err);
+                    }
+                });
+            });
+
+        } catch (err) {
+            container.innerHTML = '<p style="font-size: 0.8rem; color: var(--danger); text-align: center; padding: 1rem 0;">Error loading alerts.</p>';
+        }
+    }
+
+    bellBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = dropdown.style.display === "block";
+        if (isOpen) {
+            dropdown.style.display = "none";
+        } else {
+            dropdown.style.display = "block";
+            loadNotifications();
+        }
+    });
+
+    if (markAllBtn) {
+        markAllBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            try {
+                const resp = await fetch("/api/notifications/mark-all-read", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    }
+                });
+                if (resp.ok) {
+                    updateBadge(0);
+                    if (typeof showToast === "function") {
+                        showToast("All notifications marked as read.", "success");
+                    }
+                    loadNotifications();
+                }
+            } catch (err) {
+                console.error("Failed to mark all as read:", err);
+            }
+        });
+    }
+
+    // Close dropdown on outside click
+    document.addEventListener("click", (e) => {
+        if (!dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+            dropdown.style.display = "none";
         }
     });
 }
