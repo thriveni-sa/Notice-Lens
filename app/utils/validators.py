@@ -107,3 +107,4 @@ def validate_login_data(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Dict
         "email": email.strip().lower(),
         "password": password
     }
+

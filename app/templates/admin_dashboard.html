@@ -120,10 +120,25 @@
                                 {{ notice.created_at.strftime('%b %d, %Y') }}
                             </td>
                             <td style="text-align: right;">
-                                <div style="display: inline-flex; gap: 0.4rem;">
-                                    <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-secondary" title="View details">
-                                        View
-                                    </a>
+                                <div style="display: inline-flex; gap: 0.4rem; align-items: center;">
+                                    {% if notice.status == 'draft' %}
+                                        <a href="{{ url_for('main.review_notice', notice_id=notice.id) }}" class="btn btn-sm" style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-weight: 600;" title="Review candidate metadata and publish">
+                                            <span>🔍</span> Review & Publish
+                                        </a>
+                                    {% else %}
+                                        <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-secondary" title="View details">
+                                            View
+                                        </a>
+                                        <a href="{{ url_for('main.review_notice', notice_id=notice.id) }}" class="btn btn-sm btn-outline" title="Edit / Re-verify">
+                                            Edit
+                                        </a>
+                                    {% endif %}
+                                    <form action="{{ url_for('main.delete_notice_action', notice_id=notice.id) }}" method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to permanently delete notice \'{{ notice.title|escape }}\'?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm" style="color: var(--danger-text); background: transparent; border: 1px solid #fecaca; padding: 0.3rem 0.5rem;" title="Delete notice">
+                                            🗑️
+                                        </button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -162,21 +177,36 @@
 <div id="uploadModal" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900);">Publish / Ingest New Notice</h3>
+            <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900);">Upload & Process Notice Circular</h3>
             <button type="button" id="closeUploadModalBtn" style="background: transparent; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text-muted);">&times;</button>
         </div>
         <div class="modal-body">
-            <form action="{{ url_for('main.create_notice_action') }}" method="POST" enctype="multipart/form-data">
+            <form id="noticeUploadForm" action="{{ url_for('main.create_notice_action') }}" method="POST" enctype="multipart/form-data">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                
+                <div class="form-group">
+                    <label class="form-label">Notice Document (PDF, PNG, JPG) *</label>
+                    <div class="dropzone" id="uploadDropzone">
+                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">📄</div>
+                        <p style="font-weight: 600; color: var(--navy-800); margin-bottom: 0.25rem;">Choose a file or drag and drop</p>
+                        <p style="font-size: 0.8rem; color: var(--text-muted);">PDF, PNG, or JPG up to 16MB for automated OCR intelligence</p>
+                        <input type="file" id="noticeFileInput" name="notice_file" required style="margin-top: 0.85rem;" accept=".pdf,.png,.jpg,.jpeg">
+                    </div>
+                    <div id="fileSelectedFeedback" style="display: none; margin-top: 0.6rem; padding: 0.5rem 0.75rem; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-sm); font-size: 0.85rem; color: var(--navy-900);">
+                        📎 <span id="selectedFileName"></span> (<span id="selectedFileSize"></span>)
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label class="form-label">Notice Title</label>
-                    <input type="text" name="title" class="form-control" placeholder="e.g. End Semester Practical Examination Timetable" required>
+                    <input type="text" name="title" class="form-control" placeholder="e.g. End Semester Practical Examination Timetable (Optional - auto-extracts from document if blank)">
+                    <small style="font-size: 0.75rem; color: var(--text-muted);">Leave empty to auto-detect title or subject from OCR.</small>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label">Category</label>
-                    <select name="category_id" class="form-control" required>
-                        <option value="" disabled selected>Select Category</option>
+                    <select name="category_id" class="form-control">
+                        <option value="" selected>Auto-detect from text or Select Category</option>
                         {% for cat in categories %}
                             <option value="{{ cat.id }}">{{ cat.category_name }}</option>
                         {% endfor %}
@@ -194,35 +224,27 @@
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                    <div class="form-group">
-                        <label class="form-label">Event Date</label>
-                        <input type="date" name="event_date" class="form-control">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Submission Deadline</label>
-                        <input type="date" name="deadline" class="form-control">
-                    </div>
-                </div>
-
                 <div class="form-group">
                     <label class="form-label">Summary / Instructions</label>
-                    <textarea name="description" class="form-control" rows="3" placeholder="Brief outline of notice contents..."></textarea>
+                    <textarea name="description" class="form-control" rows="2" placeholder="Brief outline of notice contents (optional)..."></textarea>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">Attach Notice Document (PDF, PNG, JPG)</label>
-                    <div class="dropzone">
-                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">📄</div>
-                        <p style="font-weight: 600; color: var(--navy-800); margin-bottom: 0.25rem;">Choose a file or drag and drop</p>
-                        <p style="font-size: 0.8rem; color: var(--text-muted);">PDF, PNG, or JPG up to 16MB for OCR processing</p>
-                        <input type="file" name="notice_file" style="margin-top: 0.85rem;" accept=".pdf,.png,.jpg,.jpeg">
+                <!-- Live Upload / OCR Processing Status Banner -->
+                <div id="uploadProgressContainer" style="display: none; margin-top: 1rem; padding: 1rem; background: #e0e7ff; border: 1px solid #c7d2fe; border-radius: var(--radius-md); text-align: center;">
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 0.75rem;">
+                        <span class="status-dot loading" style="width: 12px; height: 12px; display: inline-block;"></span>
+                        <span style="font-weight: 700; color: var(--navy-900); font-size: 0.95rem;">Processing Document with OCR Pipeline...</span>
                     </div>
+                    <p style="font-size: 0.8rem; color: var(--navy-700); margin-top: 0.4rem; margin-bottom: 0;">
+                        Extracting embedded text, image pre-processing, and identifying candidate deadlines. You will review results next.
+                    </p>
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('uploadModal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Publish Circular</button>
+                    <button type="button" id="cancelUploadBtn" class="btn btn-secondary" onclick="document.getElementById('uploadModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" id="submitUploadNoticeBtn" class="btn btn-primary">
+                        <span>⚡</span> Upload & Extract with OCR
+                    </button>
                 </div>
             </form>
         </div>

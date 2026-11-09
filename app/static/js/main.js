@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initSearchAndFilters();
     initSaveNoticeButtons();
     initModals();
+    initNoticeUploadUI();
     initDemoLogin();
     initSystemProbes();
 });
@@ -194,6 +195,110 @@ function initModals() {
             e.target.classList.remove("active");
         }
     });
+}
+
+/**
+ * Admin Notice Upload UI & Live OCR Feedback
+ */
+function initNoticeUploadUI() {
+    const fileInput = document.getElementById("noticeFileInput");
+    const dropzone = document.getElementById("uploadDropzone");
+    const feedbackBox = document.getElementById("fileSelectedFeedback");
+    const fileNameSpan = document.getElementById("selectedFileName");
+    const fileSizeSpan = document.getElementById("selectedFileSize");
+    const form = document.getElementById("noticeUploadForm");
+    const progressContainer = document.getElementById("uploadProgressContainer");
+    const submitBtn = document.getElementById("submitUploadNoticeBtn");
+
+    if (!fileInput) return;
+
+    function formatBytes(bytes) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function handleFileSelection(file) {
+        if (!file) return;
+
+        // Max 16MB check
+        const maxBytes = 16 * 1024 * 1024;
+        if (file.size > maxBytes) {
+            showToast("Selected file exceeds maximum limit of 16MB.", "error");
+            fileInput.value = "";
+            if (feedbackBox) feedbackBox.style.display = "none";
+            return;
+        }
+
+        const validExts = [".pdf", ".png", ".jpg", ".jpeg"];
+        const lowerName = file.name.toLowerCase();
+        const isValidExt = validExts.some(ext => lowerName.endsWith(ext));
+        if (!isValidExt) {
+            showToast("Unsupported format. Please select a PDF, PNG, or JPG file.", "warning");
+            fileInput.value = "";
+            if (feedbackBox) feedbackBox.style.display = "none";
+            return;
+        }
+
+        if (fileNameSpan) fileNameSpan.textContent = file.name;
+        if (fileSizeSpan) fileSizeSpan.textContent = formatBytes(file.size);
+        if (feedbackBox) feedbackBox.style.display = "block";
+    }
+
+    fileInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+            handleFileSelection(e.target.files[0]);
+        }
+    });
+
+    if (dropzone) {
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.style.borderColor = 'var(--primary)';
+                dropzone.style.background = '#f0f4ff';
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.style.borderColor = 'var(--border)';
+                dropzone.style.background = 'var(--bg-card)';
+            }, false);
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files && files.length > 0) {
+                fileInput.files = files;
+                handleFileSelection(files[0]);
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener("submit", (e) => {
+            if (!fileInput.files || fileInput.files.length === 0) {
+                e.preventDefault();
+                showToast("Please choose a notice document to upload.", "warning");
+                return;
+            }
+
+            if (progressContainer) {
+                progressContainer.style.display = "block";
+            }
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<span>⏳</span> Extracting OCR Intelligence...`;
+            }
+        });
+    }
 }
 
 /**

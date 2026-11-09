@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}Review Extracted Notice – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Breadcrumb -->
+    <div class="breadcrumb">
+        <a href="{{ url_for('main.admin_dashboard') }}">Admin Dashboard</a>
+        <span>›</span>
+        <span style="color: var(--navy-900); font-weight: 500;">OCR Ingestion Review (Notice #{{ notice.id }})</span>
+    </div>
+
+    <!-- Review Header Banner -->
+    <div class="card" style="background: linear-gradient(135deg, #fef3c7 0%, #ffffff 100%); border-left: 5px solid var(--warning); margin-bottom: 2rem;">
+        <div style="display: flex; align-items: flex-start; gap: 1rem;">
+            <span style="font-size: 2rem;">🔍</span>
+            <div>
+                <span class="badge badge-warning" style="margin-bottom: 0.35rem;">Status: Draft Under Review</span>
+                <h1 style="font-size: 1.65rem; font-weight: 800; color: var(--navy-900); margin-bottom: 0.35rem;">
+                    Review Extracted Document Intelligence
+                </h1>
+                <p style="color: var(--navy-700); font-size: 0.95rem; line-height: 1.5;">
+                    The OCR pipeline has analyzed your uploaded document. As per platform policy, 
+                    <strong>never publish unverified extracted deadlines automatically</strong>. 
+                    Please verify the candidate metadata below, edit any discrepancies, and publish when ready.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <form action="{{ url_for('main.publish_reviewed_notice', notice_id=notice.id) }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="details-layout" style="grid-template-columns: 1.1fr 1fr; gap: 2rem;">
+            <!-- Left Column: Document Viewer & Raw OCR Text -->
+            <div>
+                <!-- Original Document Card -->
+                <div class="card" style="margin-bottom: 1.75rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <span style="font-size: 1.3rem;">📄</span>
+                            <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--navy-900);">Uploaded Notice Document</h3>
+                        </div>
+                        <span class="badge badge-primary">{{ notice.file_type|upper or 'PDF' }}</span>
+                    </div>
+
+                    <div style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 1rem;">
+                        <strong>Filename:</strong> {{ notice.original_filename or 'document.pdf' }}
+                    </div>
+
+                    {% if notice.stored_filename %}
+                        {% if notice.file_type in ['png', 'jpg', 'jpeg'] %}
+                            <div style="background: #0f172a; border-radius: var(--radius-md); padding: 1rem; text-align: center; max-height: 480px; overflow-y: auto;">
+                                <img src="{{ url_for('main.serve_uploaded_file', filename=notice.stored_filename) }}" 
+                                     alt="Uploaded Notice Image" 
+                                     style="max-width: 100%; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+                            </div>
+                        {% else %}
+                            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 2rem; text-align: center;">
+                                <div style="font-size: 3rem; margin-bottom: 0.5rem;">📑</div>
+                                <h4 style="font-size: 1rem; font-weight: 700; color: var(--navy-900); margin-bottom: 0.5rem;">
+                                    PDF Document Attachment
+                                </h4>
+                                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+                                    {{ notice.original_filename }}
+                                </p>
+                                <a href="{{ url_for('main.serve_uploaded_file', filename=notice.stored_filename) }}" 
+                                   target="_blank" 
+                                   class="btn btn-sm btn-secondary">
+                                    <span>↗</span> Open PDF in New Tab
+                                </a>
+                            </div>
+                        {% endif %}
+                    {% endif %}
+                </div>
+
+                <!-- Raw Extracted OCR Text Card -->
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                        <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--navy-900);">
+                            Raw Extracted OCR Text
+                        </h3>
+                        <span class="badge badge-neutral">Editable</span>
+                    </div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+                        You can edit or format the extracted text here. This content is indexed for student searches.
+                    </p>
+                    <textarea name="extracted_text" class="form-control" rows="12" style="font-family: Consolas, monospace; font-size: 0.85rem; line-height: 1.6;">{{ notice.extracted_text or '' }}</textarea>
+                </div>
+            </div>
+
+            <!-- Right Column: Candidate Metadata Editor Form -->
+            <div>
+                <div class="card" style="box-shadow: var(--shadow-md);">
+                    <div style="border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 1.5rem;">
+                        <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900);">
+                            Candidate Notice Metadata
+                        </h2>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem;">
+                            Rule-based extraction suggested the values below. Modify any field before publishing.
+                        </p>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Notice Title *</label>
+                        <input type="text" name="title" class="form-control" value="{{ notice.title }}" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Notice Category *</label>
+                        <select name="category_id" class="form-control" required>
+                            <option value="" disabled>Select Category</option>
+                            {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if notice.category_id == cat.id %}selected{% endif %}>
+                                    {{ cat.category_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div class="form-group">
+                            <label class="form-label">Target Department</label>
+                            <input type="text" name="department" class="form-control" value="{{ notice.department or '' }}" placeholder="e.g. Computer Science / All">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Venue / Room</label>
+                            <input type="text" name="venue" class="form-control" value="{{ notice.venue or '' }}" placeholder="e.g. Main Auditorium">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div class="form-group">
+                            <label class="form-label">Event Commencement Date</label>
+                            <input type="date" name="event_date" class="form-control" 
+                                   value="{{ notice.event_date.strftime('%Y-%m-%d') if notice.event_date else '' }}">
+                        </div>
+
+                        <div class="form-group">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                                <label class="form-label" style="margin-bottom: 0; color: var(--danger-text);">
+                                    Submission Deadline
+                                </label>
+                                <span class="badge badge-urgent" style="font-size: 0.7rem;">Verify</span>
+                            </div>
+                            <input type="date" name="deadline" class="form-control" style="border-color: #fca5a5;"
+                                   value="{{ notice.deadline.strftime('%Y-%m-%d') if notice.deadline else '' }}">
+                            <small style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.2rem;">
+                                Check official circular cutoff date.
+                            </small>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Eligibility Criteria</label>
+                        <input type="text" name="eligibility" class="form-control" value="{{ notice.eligibility or '' }}" placeholder="e.g. All 3rd Year B.Tech Students, CGPA >= 7.5">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Summary / Description</label>
+                        <textarea name="description" class="form-control" rows="4" placeholder="Brief outline of notice circular...">{{ notice.description or '' }}</textarea>
+                    </div>
+
+                    <div style="border-top: 1px solid var(--border); padding-top: 1.5rem; margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem;">
+                        <button type="submit" name="action" value="publish" class="btn btn-primary" style="padding: 0.85rem; font-size: 1rem;">
+                            <span>🚀</span> Verify & Publish Notice Live
+                        </button>
+
+                        <button type="submit" name="action" value="draft" class="btn btn-secondary" style="padding: 0.75rem;">
+                            <span>💾</span> Save Changes as Draft
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,18 +1,22 @@
 """
 NoticeLens Main and Frontend Route Handlers.
 Implements complete authentication, role-based redirection, protected dashboards,
-and CRUD operations with robust input validation and error feedback.
+document uploads, OCR processing, candidate review, and secure file delivery.
 """
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 from urllib.parse import urlparse
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
-    jsonify, current_app, flash, session, g, abort
+    jsonify, current_app, flash, session, g, abort, send_from_directory
 )
+from werkzeug.utils import secure_filename
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
 from app.models import User, Category, Notice, SavedNotice, ReminderSetting
 from app.services import data_access
+from app.services.ocr_service import OCRService
+from app.utils import validate_file_upload, generate_stored_filename
 from app.utils.security import login_required, admin_required
 from app.utils.validators import (
     validate_registration_data,
@@ -252,7 +256,7 @@ def admin_dashboard():
 
 
 # ---------------------------------------------------------------------------
-# Notice Details Page
+# Notice Details & Attachment Serving
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/notices/<int:notice_id>")
@@ -286,57 +290,198 @@ def notice_details(notice_id: int):
     )
 
 
+@main_bp.route("/uploads/<path:filename>")
+def serve_uploaded_file(filename: str):
+    """Securely serve uploaded notice files preventing directory traversal."""
+    clean_filename = secure_filename(filename)
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    target_path = (upload_folder / clean_filename).resolve()
+
+    if not str(target_path).startswith(str(upload_folder)) or not target_path.is_file():
+        abort(404)
+
+    return send_from_directory(str(upload_folder), clean_filename)
+
+
 # ---------------------------------------------------------------------------
-# Protected Form Actions
+# Step 1 & 2 & 3: Notice Ingestion & OCR Processing Pipeline
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/admin/notices/create", methods=["POST"])
 @admin_required
 def create_notice_action():
-    """Handle administrative notice publication from modal (Admin Only)."""
+    """
+    Handle administrative notice upload and automated OCR processing.
+    Validates file extension, MIME type, and size; executes OCR extraction;
+    creates notice in DRAFT status and redirects to verification review.
+    """
     admin = g.current_user
-    title = request.form.get("title", "").strip()
-    if not title:
-        flash("Notice title is required.", "danger")
+    uploaded_file = request.files.get("notice_file")
+
+    allowed_exts = current_app.config.get("ALLOWED_EXTENSIONS", {"pdf", "png", "jpg", "jpeg"})
+    is_valid_file, file_err = validate_file_upload(uploaded_file, allowed_exts)
+    if not is_valid_file:
+        flash(file_err or "Please select a valid notice document (PDF, PNG, JPG).", "danger")
         return redirect(url_for("main.admin_dashboard"))
 
+    # Secure file persistence
+    original_name = secure_filename(uploaded_file.filename)
+    stored_name = generate_stored_filename(original_name)
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"])
+    upload_folder.mkdir(parents=True, exist_ok=True)
+    saved_path = upload_folder / stored_name
+    uploaded_file.save(str(saved_path))
+
+    # OCR and metadata extraction
+    ocr_service = OCRService(tesseract_cmd=current_app.config.get("TESSERACT_CMD"))
+    ocr_result = ocr_service.process_document(str(saved_path))
+
+    extracted_text = ocr_result.get("text", "")
+    metadata = ocr_result.get("candidate_metadata", {})
+    file_type = ocr_result.get("file_type", original_name.rsplit(".", 1)[-1].lower())
+
+    provided_title = request.form.get("title", "").strip()
+    candidate_title = provided_title or metadata.get("event_name") or Path(original_name).stem.replace("_", " ").title()
+
+    # Category matching heuristic
     category_id = request.form.get("category_id", type=int)
-    department = request.form.get("department", "").strip()
-    venue = request.form.get("venue", "").strip()
-    description = request.form.get("description", "").strip()
-    event_date_str = request.form.get("event_date")
-    deadline_str = request.form.get("deadline")
+    if not category_id:
+        for cat in Category.query.all():
+            if cat.category_name.lower() in extracted_text.lower():
+                category_id = cat.id
+                break
 
-    event_date = datetime.strptime(event_date_str, "%Y-%m-%d") if event_date_str else None
-    deadline = datetime.strptime(deadline_str, "%Y-%m-%d") if deadline_str else None
-
-    # Handle file upload metadata
-    uploaded_file = request.files.get("notice_file")
-    orig_name = uploaded_file.filename if uploaded_file and uploaded_file.filename else "circular_upload.pdf"
-    file_type = orig_name.rsplit(".", 1)[1].lower() if "." in orig_name else "pdf"
-
+    # Important security rule: Notice initially stored strictly as DRAFT
+    # Never publish unverified extracted deadlines automatically.
     notice = Notice(
-        title=title,
-        description=description,
-        original_filename=orig_name,
-        stored_filename=orig_name,
+        title=candidate_title,
+        description=request.form.get("description", "").strip() or None,
+        original_filename=original_name,
+        stored_filename=stored_name,
         file_type=file_type,
-        extracted_text=f"OFFICE CIRCULAR\nTitle: {title}\nDepartment: {department}\nExtracted text generated during ingestion.",
-        event_date=event_date,
-        deadline=deadline,
-        venue=venue,
-        department=department,
+        extracted_text=extracted_text or None,
+        event_date=metadata.get("event_date"),
+        deadline=metadata.get("deadline"),
+        venue=metadata.get("venue"),
+        department=metadata.get("department") or request.form.get("department", "").strip() or None,
+        eligibility=metadata.get("eligibility"),
         category_id=category_id,
-        status=Notice.STATUS_PUBLISHED,
+        status=Notice.STATUS_DRAFT,
         uploaded_by=admin.id
     )
 
     db.session.add(notice)
     db.session.commit()
-    flash(f"Notice '{title}' published successfully.", "success")
+
+    if ocr_result.get("warning"):
+        flash(f"Document ingested: {ocr_result['warning']}", "warning")
+    else:
+        flash("Document processed with OCR! Review candidate fields and verify deadlines before publishing.", "info")
+
+    return redirect(url_for("main.review_notice", notice_id=notice.id))
+
+
+# ---------------------------------------------------------------------------
+# Step 5: Review and Publishing
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/admin/notices/<int:notice_id>/review", methods=["GET"])
+@admin_required
+def review_notice(notice_id: int):
+    """Review and verify extracted OCR text and candidate metadata before publishing."""
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    return render_template(
+        "admin_review.html",
+        active_page="admin_dashboard",
+        notice=notice,
+        categories=categories
+    )
+
+
+@main_bp.route("/admin/notices/<int:notice_id>/publish", methods=["POST"])
+@admin_required
+def publish_reviewed_notice(notice_id: int):
+    """Update verified fields and publish notice live or save changes as draft."""
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    title = request.form.get("title", "").strip()
+    if not title:
+        flash("Notice title cannot be empty.", "danger")
+        return redirect(url_for("main.review_notice", notice_id=notice.id))
+
+    notice.title = title
+    notice.category_id = request.form.get("category_id", type=int) or notice.category_id
+    notice.department = request.form.get("department", "").strip() or None
+    notice.venue = request.form.get("venue", "").strip() or None
+    notice.eligibility = request.form.get("eligibility", "").strip() or None
+    notice.description = request.form.get("description", "").strip() or None
+    notice.extracted_text = request.form.get("extracted_text", "").strip() or None
+
+    # Parse verified dates safely
+    event_date_str = request.form.get("event_date", "").strip()
+    deadline_str = request.form.get("deadline", "").strip()
+    if event_date_str:
+        try:
+            notice.event_date = datetime.strptime(event_date_str, "%Y-%m-%d")
+        except ValueError:
+            pass
+    else:
+        notice.event_date = None
+
+    if deadline_str:
+        try:
+            notice.deadline = datetime.strptime(deadline_str, "%Y-%m-%d")
+        except ValueError:
+            pass
+    else:
+        notice.deadline = None
+
+    action = request.form.get("action", "publish")
+    if action == "publish":
+        notice.status = Notice.STATUS_PUBLISHED
+        db.session.commit()
+        flash(f"Notice '{notice.title}' has been verified and published live to students!", "success")
+    else:
+        notice.status = Notice.STATUS_DRAFT
+        db.session.commit()
+        flash(f"Draft changes saved for notice '{notice.title}'.", "info")
 
     return redirect(url_for("main.admin_dashboard"))
 
+
+@main_bp.route("/admin/notices/<int:notice_id>/delete", methods=["POST"])
+@admin_required
+def delete_notice_action(notice_id: int):
+    """Delete a notice and clean up uploaded attachment."""
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    title = notice.title
+    # Clean up uploaded physical file
+    if notice.stored_filename:
+        file_path = Path(current_app.config["UPLOAD_FOLDER"]) / notice.stored_filename
+        if file_path.exists():
+            try:
+                file_path.unlink()
+            except OSError as err:
+                current_app.logger.warning("Failed to delete file %s: %s", file_path, err)
+
+    db.session.delete(notice)
+    db.session.commit()
+    flash(f"Notice '{title}' was deleted successfully.", "info")
+    return redirect(url_for("main.admin_dashboard"))
+
+
+# ---------------------------------------------------------------------------
+# Student Actions & Reminders
+# ---------------------------------------------------------------------------
 
 @main_bp.route("/notices/<int:notice_id>/reminder", methods=["POST"])
 @login_required
@@ -356,7 +501,7 @@ def create_reminder_action(notice_id: int):
                 reminder_type=reminder_type
             )
             flash("Reminder alert configured successfully.", "success")
-        except Exception as exc:
+        except Exception:
             flash("Invalid date format for reminder alert.", "danger")
 
     return redirect(url_for("main.notice_details", notice_id=notice_id))
@@ -391,7 +536,7 @@ def health_check():
         "status": "healthy",
         "service": "NoticeLens Intelligence Platform",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "phase": "Phase 4 - Authentication & Access Control Complete"
+        "phase": "Phase 5 - Notice Upload & OCR Processing Complete"
     }), 200
 
 
