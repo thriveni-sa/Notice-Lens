@@ -23,6 +23,7 @@ class User(db.Model):
     role = db.Column(db.String(20), nullable=False, default=ROLE_STUDENT, index=True)
     department = db.Column(db.String(100), nullable=True, index=True)
     academic_year = db.Column(db.String(50), nullable=True)
+    interests = db.Column(db.String(255), nullable=True)  # Comma-separated student interest categories
     created_at = db.Column(
         db.DateTime,
         nullable=False,
@@ -51,14 +52,22 @@ class User(db.Model):
 
     def __init__(self, full_name: str, email: str, role: str = ROLE_STUDENT,
                  department: Optional[str] = None, academic_year: Optional[str] = None,
-                 password: Optional[str] = None):
+                 interests: Optional[str] = None, password: Optional[str] = None):
         self.full_name = full_name.strip()
         self.email = email.strip().lower()
         self.role = role.lower() if role in self.VALID_ROLES else self.ROLE_STUDENT
         self.department = department.strip() if department else None
         self.academic_year = academic_year.strip() if academic_year else None
+        self.interests = interests.strip() if interests else None
         if password:
             self.set_password(password)
+
+    @property
+    def interest_list(self) -> list:
+        """Return student's selected interests as a clean list of category names."""
+        if not self.interests:
+            return []
+        return [i.strip() for i in self.interests.split(",") if i.strip()]
 
     def set_password(self, password: str) -> None:
         """Hash and store the user's password securely (never plaintext)."""
@@ -104,6 +113,7 @@ class User(db.Model):
             "role": self.role,
             "department": self.department,
             "academic_year": self.academic_year,
+            "interests": self.interest_list,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
         if include_sensitive:

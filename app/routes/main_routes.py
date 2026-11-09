@@ -16,6 +16,8 @@ from app import db
 from app.models import User, Category, Notice, SavedNotice, ReminderSetting
 from app.services import data_access
 from app.services.ocr_service import OCRService
+from app.services.categorizer import categorize_notice
+from app.services.personalization import rank_notices_for_student, calculate_notice_relevance
 from app.utils import validate_file_upload, generate_stored_filename
 from app.utils.security import login_required, admin_required
 from app.utils.validators import (
@@ -191,27 +193,65 @@ def dashboard_router():
 @main_bp.route("/student/dashboard")
 @login_required
 def student_dashboard():
-    """Render the Student Intelligence Portal (Protected for authenticated users)."""
+    """
+    Render the Student Intelligence Portal (Protected for authenticated users).
+    Supports keyword search, multi-field filtering, personalized recommendations,
+    upcoming events, and saved notices management.
+    """
     student = g.current_user
     categories = Category.query.order_by(Category.category_name.asc()).all()
-    notices = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).order_by(Notice.created_at.desc()).all()
+
+    # Query Parameters
+    search_query = request.args.get("q", "").strip()
+    selected_category = request.args.get("category", "").strip()
+    selected_department = request.args.get("department", "").strip()
+    event_filter = request.args.get("event_filter", "").strip()
+    deadline_filter = request.args.get("deadline_filter", "").strip()
+    sort_by = request.args.get("sort_by", "recent").strip()
+    view_mode = request.args.get("view", "all").strip()
 
     # Retrieve student's saved bookmarks
     saved_records = SavedNotice.query.filter_by(user_id=student.id).order_by(SavedNotice.saved_at.desc()).all()
     saved_notice_ids = {s.notice_id for s in saved_records}
 
-    # Calculate statistics
+    # Search & Filter notices using Data Access Layer
+    filtered_notices = data_access.search_and_filter_notices(
+        query_str=search_query,
+        category_name=selected_category if selected_category and selected_category.lower() != "all" else None,
+        department=selected_department if selected_department and selected_department.lower() != "all" else None,
+        event_date_filter=event_filter,
+        deadline_filter=deadline_filter,
+        sort_by=sort_by,
+        status=Notice.STATUS_PUBLISHED
+    )
+
+    # Personalization Ranking (Prioritize without hiding other notices)
+    ranked_notices = rank_notices_for_student(filtered_notices, student)
+
+    # Extract high-priority personalized recommendations (Score >= 10.0 or explicit match)
+    all_published = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).all()
+    all_ranked = rank_notices_for_student(all_published, student)
+    recommended_items = [item for item in all_ranked if item["is_recommended"]][:4]
+
+    # Upcoming campus events
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    upcoming_count = 0
-    for n in notices:
-        if n.deadline:
-            d_naive = n.deadline.replace(tzinfo=None) if n.deadline.tzinfo else n.deadline
-            if now <= d_naive <= now + timedelta(days=7):
-                upcoming_count += 1
+    upcoming_events = Notice.query.filter(
+        Notice.status == Notice.STATUS_PUBLISHED,
+        Notice.event_date >= now
+    ).order_by(Notice.event_date.asc()).limit(5).all()
+
+    # Calculate statistics
+    upcoming_deadlines_count = sum(
+        1 for n in all_published
+        if n.deadline and (now <= (n.deadline.replace(tzinfo=None) if n.deadline.tzinfo else n.deadline) <= now + timedelta(days=7))
+    )
 
     stats = {
-        "total_notices": len(notices),
-        "upcoming_deadlines": upcoming_count
+        "total_notices": len(all_published),
+        "upcoming_deadlines": upcoming_deadlines_count,
+        "saved_count": len(saved_records),
+        "recommended_count": len(recommended_items),
+        "categories_count": len(categories)
     }
 
     return render_template(
@@ -219,11 +259,21 @@ def student_dashboard():
         active_page="student_dashboard",
         current_user_role="student",
         student=student,
-        notices=notices,
+        notices=filtered_notices,
+        ranked_notices=ranked_notices,
+        recommended_notices=recommended_items,
+        upcoming_events=upcoming_events,
         categories=categories,
         saved_notices=saved_records,
         saved_notice_ids=saved_notice_ids,
-        stats=stats
+        stats=stats,
+        search_query=search_query,
+        selected_category=selected_category,
+        selected_department=selected_department,
+        event_filter=event_filter,
+        deadline_filter=deadline_filter,
+        sort_by=sort_by,
+        view_mode=view_mode
     )
 
 
@@ -343,13 +393,15 @@ def create_notice_action():
     provided_title = request.form.get("title", "").strip()
     candidate_title = provided_title or metadata.get("event_name") or Path(original_name).stem.replace("_", " ").title()
 
-    # Category matching heuristic
+    # Rule-based Category matching using categorizer engine
     category_id = request.form.get("category_id", type=int)
     if not category_id:
-        for cat in Category.query.all():
-            if cat.category_name.lower() in extracted_text.lower():
-                category_id = cat.id
-                break
+        predicted_category_name = categorize_notice(text=extracted_text, title=candidate_title)
+        matched_cat = Category.query.filter(Category.category_name.ilike(predicted_category_name)).first()
+        if not matched_cat:
+            matched_cat = Category.query.filter_by(category_name="Other").first()
+        if matched_cat:
+            category_id = matched_cat.id
 
     # Important security rule: Notice initially stored strictly as DRAFT
     # Never publish unverified extracted deadlines automatically.
@@ -529,6 +581,61 @@ def toggle_save_notice(notice_id: int):
         return jsonify({"success": True, "saved": True})
 
 
+@main_bp.route("/api/student/interests", methods=["POST"])
+@login_required
+def update_interests_action():
+    """Update student-selected interest categories for personalized relevance."""
+    student = g.current_user
+    if not student.is_student:
+        return jsonify({"success": False, "error": "Only students can configure interest preferences."}), 403
+
+    data = request.get_json(silent=True) or request.form
+    raw_interests = data.get("interests", [])
+    if isinstance(raw_interests, str):
+        interest_list = [i.strip() for i in raw_interests.split(",") if i.strip()]
+    elif isinstance(raw_interests, list):
+        interest_list = [str(i).strip() for i in raw_interests if str(i).strip()]
+    else:
+        interest_list = request.form.getlist("interests")
+
+    data_access.update_user_interests(student.id, interest_list)
+    flash("Your notice feed preferences and interests have been updated!", "success")
+
+    if request.is_json:
+        return jsonify({"success": True, "interests": student.interest_list})
+    return redirect(url_for("main.student_dashboard"))
+
+
+@main_bp.route("/api/notices/search", methods=["GET"])
+def search_notices_api():
+    """
+    JSON API for live keyword search and filtering across notices:
+    Title, extracted text, description, department, and category.
+    """
+    query_str = request.args.get("q", "").strip()
+    category_name = request.args.get("category", "").strip()
+    department = request.args.get("department", "").strip()
+    event_filter = request.args.get("event_filter", "").strip()
+    deadline_filter = request.args.get("deadline_filter", "").strip()
+    sort_by = request.args.get("sort_by", "recent").strip()
+
+    notices = data_access.search_and_filter_notices(
+        query_str=query_str,
+        category_name=category_name if category_name and category_name.lower() != "all" else None,
+        department=department if department and department.lower() != "all" else None,
+        event_date_filter=event_filter,
+        deadline_filter=deadline_filter,
+        sort_by=sort_by,
+        status=Notice.STATUS_PUBLISHED
+    )
+
+    return jsonify({
+        "success": True,
+        "count": len(notices),
+        "data": [n.to_dict() for n in notices]
+    }), 200
+
+
 @main_bp.route("/api/health", methods=["GET"])
 def health_check():
     """Health check endpoint to verify frontend-backend communication."""
@@ -536,7 +643,7 @@ def health_check():
         "status": "healthy",
         "service": "NoticeLens Intelligence Platform",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "phase": "Phase 5 - Notice Upload & OCR Processing Complete"
+        "phase": "Phase 6 - Notice Intelligence & Search Complete"
     }), 200
 
 

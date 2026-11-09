@@ -1,6 +1,6 @@
 # NoticeLens – College Notice Intelligence Platform
 
-NoticeLens is a web-based intelligence platform designed to ingest, digitize, and intelligently categorize college campus notices and circulars. Built on a modular Python Flask architecture, it features a robust relational database layer targeting MySQL, an Optical Character Recognition (OCR) and Information Extraction pipeline, role-based access control, and a modern SaaS interface.
+NoticeLens is an intelligence platform designed to ingest, digitize, categorize, and personalize college campus notices and circulars. Built on a modular Python Flask architecture, it features a relational database layer targeting MySQL, an Optical Character Recognition (OCR) and Information Extraction pipeline, multi-field keyword search, student personalization, role-based access control, and a modern SaaS interface.
 
 ---
 
@@ -10,7 +10,8 @@ NoticeLens is a web-based intelligence platform designed to ingest, digitize, an
 - ✅ **Phase 2: Database & Backend Architecture** (MySQL relational schema, SQLAlchemy models, secure hashing, duplicate prevention, student/admin access controls, test suite).
 - ✅ **Phase 3: Modern SaaS Frontend Development** (6 responsive pages: Landing, Login, Register, Student Dashboard, Admin Command Center, Notice Details).
 - ✅ **Phase 4: Authentication & Role-Based Access Control** (Student registration, Admin/Student login, PBKDF2 password hashing, session management, logout, `@login_required` & `@admin_required` route guards, CSRF synchronizer tokens, input validation, flash alerts, 403 Forbidden pages).
-- ✅ **Phase 5: Notice Upload & OCR Processing** (Document upload interface in Admin Command Center, Pillow image enhancement pipeline, pypdf embedded extraction, multi-page text aggregation, Tesseract OCR integration, rule-based candidate metadata extractor without fabrication, draft-status enforcement, and administrator review/verification publishing workflow).
+- ✅ **Phase 5: Notice Upload & OCR Processing** (Document upload in Admin Command Center, Pillow image enhancement pipeline, pypdf embedded extraction, multi-page text aggregation, Tesseract OCR integration, rule-based candidate metadata extractor without fabrication, draft-status enforcement, and administrator review/verification publishing workflow).
+- ✅ **Phase 6: Notice Intelligence and Search** (Automatic rule-based classification across 9 institutional categories, multi-field keyword search across 5 attributes, multi-criteria filtering by category/department/event date/deadline/recency, persistent saved notice bookmarks with duplicate elimination, student personalized relevance scoring by department/academic year/interests without hiding other circulars, and comprehensive Student Dashboard integration).
 
 ---
 
@@ -29,35 +30,38 @@ Notice/
 ├── README.md                 # Complete documentation and setup guide
 ├── uploads/                  # Notice document and image upload staging folder (UUID-secured)
 │   └── .gitkeep
-├── tests/                    # Automated unit and integration test suite (51 Tests)
+├── tests/                    # Automated unit and integration test suite (73 Tests)
 │   ├── __init__.py
-│   ├── test_app.py           # Web routes, API endpoints, and static assets test cases
-│   ├── test_database.py      # Database models, CRUD, duplicate prevention & role permissions
-│   ├── test_pages.py         # SaaS frontend pages and component test cases
-│   ├── test_auth.py          # Authentication, CSRF, session & access control test cases
-│   └── test_ocr_upload.py    # Document upload, OCR preprocessing, rule extraction & review workflow
+│   ├── test_app.py           # Web routes, API endpoints, and static assets test cases (6 Tests)
+│   ├── test_database.py      # Database models, CRUD, duplicate prevention & role permissions (11 Tests)
+│   ├── test_pages.py         # SaaS frontend pages and component test cases (8 Tests)
+│   ├── test_auth.py          # Authentication, CSRF, session & access control test cases (13 Tests)
+│   ├── test_ocr_upload.py    # Document upload, OCR preprocessing, rule extraction & review (13 Tests)
+│   └── test_intelligence_search.py # Categorization, search, filters, bookmarks & personalization (22 Tests)
 └── app/                      # Application core package (Application Factory Pattern)
     ├── __init__.py           # Flask app factory, session loading, CSRF hook, error handlers
     ├── models/               # SQLAlchemy ORM relational models
     │   ├── __init__.py       # Exports: User, Category, Notice, SavedNotice, ReminderSetting
-    │   ├── user.py           # User model with role checks & PBKDF2:SHA256 password hashing
-    │   ├── category.py       # Notice categorization taxonomy
+    │   ├── user.py           # User model with role checks, student interests & PBKDF2 hashing
+    │   ├── category.py       # Notice categorization taxonomy (9 standard categories)
     │   ├── notice.py         # Notice metadata, OCR extracted text, event dates, deadlines, draft/published status
     │   ├── saved_notice.py   # Bookmarks with UniqueConstraint(user_id, notice_id)
     │   └── reminder.py       # Deadline & event reminder alert configurations
     ├── routes/               # Modular Blueprint routing layer
     │   ├── __init__.py
-    │   └── main_routes.py    # Route handlers with auth guards, document upload, OCR review, file serving
+    │   └── main_routes.py    # Route handlers with auth guards, search/filter, personalization, bookmarks
     ├── services/             # Decoupled business and processing services
     │   ├── __init__.py
+    │   ├── categorizer.py    # Automatic rule-based categorization engine across 9 standard categories
+    │   ├── personalization.py# Student relevance scoring (department, academic year, interests, recency)
     │   ├── ocr_service.py    # Isolated OCR pipeline (Pillow preprocessing, pypdf, Tesseract)
     │   ├── extractor.py      # Rule-based Information Extractor (Dates, Deadlines, Venues, Eligibility)
-    │   └── data_access.py    # Reusable data access layer (DAL) with transaction safety
+    │   └── data_access.py    # Reusable DAL (multi-field search, filtering, bookmarks, transaction safety)
     ├── static/               # Client-side static assets
     │   ├── css/
     │   │   └── style.css     # Unified CSS3 design system (with alerts, cards, forms, dropzones)
     │   ├── js/
-    │   │   └── main.js       # Vanilla JS: live search, bookmarking, modals, drag-and-drop, upload status
+    │   │   └── main.js       # Vanilla JS: instant multi-field search, bookmark sync, modals
     │   └── images/
     │       ├── .gitkeep
     │       └── logo.svg      # NoticeLens vector logo and favicon
@@ -66,7 +70,7 @@ Notice/
     │   ├── index.html        # Page 1: SaaS Landing Page
     │   ├── login.html        # Page 2: Login Page with demo credentials autofill & CSRF
     │   ├── register.html     # Page 3: Student Registration with backend validation
-    │   ├── student_dashboard.html # Page 4: Student Intelligence Portal (Protected)
+    │   ├── student_dashboard.html # Page 4: Student Intelligence Portal (Recommended, Search, Filters, Saved)
     │   ├── admin_dashboard.html   # Page 5: Admin Command Center (Upload modal, Notice management)
     │   ├── admin_review.html      # Page 6: Candidate Intelligence Review & Verification Portal
     │   ├── notice_details.html    # Page 7: Circular Details, Document Canvas & File Downloads
@@ -81,66 +85,57 @@ Notice/
 
 ---
 
-## 🔍 OCR Processing & Information Extraction Architecture (Phase 5)
+## 🧠 Notice Intelligence, Search & Personalization (Phase 6)
 
-### 1. Document Upload & File Handling
-- **Supported Formats**: PDF, PNG, JPG, JPEG (up to 16MB).
-- **Validation**: Multi-layer validation checking both filename extensions and actual MIME types (`application/pdf`, `image/png`, `image/jpeg`).
-- **Storage Security**: Files are stored with cryptographically unique UUID prefixes (`uuid4().hex[:12] + '_' + secure_filename`) to completely prevent directory traversal, overwrite attacks, or unauthorized execution.
-- **Serving Route**: Protected file delivery through `/uploads/<filename>` ensuring safe, verified local disk access with path validation.
+### 1. Automatic Categorization Engine (`app/services/categorizer.py`)
+Classifies college circulars into 9 standardized institutional categories using weighted keyword matching:
+- **`Examinations`**: Exam, Examination, Hall Ticket, Timetable, Revaluation, Midterm, End Semester, Grade Card, Marksheet.
+- **`Workshops`**: Workshop, Training, Seminar, Hands-on, Bootcamp, Faculty Development, FDP, Guest Lecture, Webinar.
+- **`Internships`**: Internship, Apply, Stipend, Summer Intern, Industrial Training, Research Intern, Apprenticeship.
+- **`Hackathons`**: Hackathon, Coding Competition, Codefest, Ideathon, Devpost, Programming Contest, Appathon.
+- **`College Events`**: College Events, Fest, Cultural, Sports, Tournament, Athletics, Annual Day, Celebration, Convocation.
+- **`Placements`**: Placement, Recruitment, Campus Drive, CTC, LPA, Package, Job Offer, Interview, TPO, Hiring.
+- **`Scholarships`**: Scholarship, Financial Aid, Fee Concession, Bursary, Fellowship, Grant, Tuition Waiver, Merit Award.
+- **`Academic Announcements`**: Academic Announcements, Attendance, Syllabus, Holiday, Circular, Regulations, Academic Calendar.
+- **`Other`**: General campus announcements and facility updates.
+- **Administrator Correction**: Administrators can override or correct automatically assigned categories during the verification review or directly via the admin dashboard.
 
-### 2. Image Preprocessing Pipeline (`app/services/ocr_service.py`)
-To maximize OCR accuracy from low-quality scans and phone captures, uploaded images pass through a multi-stage Pillow enhancement pipeline:
-1. **Grayscale Conversion**: Image converted to single-channel luminance (`mode="L"`).
-2. **Noise Reduction**: 3x3 Median filtering applied to eliminate scan artifacts, salt-and-pepper noise, and paper grain.
-3. **Contrast Enhancement**: Contrast increased by 1.8x to separate faded text ink from tinted backgrounds.
-4. **Sharpness Enhancement**: High-frequency edges sharpened by 1.4x for clearer character glyphs.
-5. **Binarization / Thresholding**: Adaptive point thresholding to create crisp high-contrast black text on pure white background.
+### 2. Multi-Field Keyword Search (`data_access.search_and_filter_notices`)
+Performs case-insensitive pattern matching across 5 distinct circular attributes:
+1. **Notice Title** (`Notice.title.ilike('%query%')`)
+2. **Extracted OCR Text** (`Notice.extracted_text.ilike('%query%')`)
+3. **Description** (`Notice.description.ilike('%query%')`)
+4. **Department Scope** (`Notice.department.ilike('%query%')`)
+5. **Category Name** (`Category.category_name.ilike('%query%')`)
 
-### 3. PDF Document Processing (`pypdf` + OCR Fallback)
-- **Direct Digital Text Extraction**: Embedded text streams across all pages are directly extracted using `pypdf.PdfReader`.
-- **Multi-page Aggregation**: Pages are indexed and demarcated (`--- Page 1 ---`, `--- Page 2 ---`), combining all pages into a unified document context.
-- **Scanned PDF Fallback**: When a PDF lacks embedded text streams (scanned circular), individual page image streams are extracted and fed through the Pillow enhancement pipeline and Tesseract OCR engine.
+### 3. Multi-Criteria Filtering
+Allows students to fine-tune circular feeds using combined criteria:
+- **Category Filter**: Filter by specific category (or "All Circulars").
+- **Department Filter**: Filter by student department, specific faculty, or "Campus Wide".
+- **Event Date Filter**: View upcoming events (`event_date >= now`) or past events.
+- **Deadline Filter**: Focus on urgent deadlines (&le; 7 days), all upcoming deadlines, or circulars with deadlines.
+- **Sorting Options**: Recently published (`created_at desc`), nearest deadline (`deadline asc`), event date, or title.
 
-### 4. Rule-Based Information Extraction (`app/services/extractor.py`)
-Structured candidate metadata is extracted using contextual regex patterns and heuristics:
-- **Event Name**: Identifies explicit subject headers (`SUBJECT:`, `REGARDING:`, `SUB:`), uppercase headlines, or circular title lines.
-- **Commencement Date**: Identifies event/exam start dates (`commences on`, `event date`, `scheduled on`, `conducted on`, `held on`) and parses calendar dates across 11 standard formats.
-- **Submission / Registration Deadline**: Identifies critical cutoff phrasing (`deadline`, `last date`, `submit before`, `due date`, `apply by`, `on or before`).
-- **Venue / Location**: Contextually extracts campus locations (`auditorium`, `seminar hall`, `block`, `central computing facility`, `sports ground`, `room no`).
-- **Target Department**: Matches against known institutional departments and administrative boards.
-- **Eligibility Criteria**: Detects semester/year criteria, CGPA thresholds (`CGPA >= 6.0`), and backlog restrictions.
-- **Categorization Keywords**: Detects circular tags (`Examination`, `Placement`, `Timetable`, `Hackathon`, etc.).
-- **Strict Non-Fabrication Rule**: The extractor *never invents or fabricates missing information*. If a field cannot be identified with high confidence, it remains `None`.
+### 4. Saved Notices (Bookmarks)
+- Students can bookmark circulars with one click from any card or details page.
+- Enforces database-level duplicate elimination (`UniqueConstraint('user_id', 'notice_id')`).
+- Unsave and toggle functionality supported seamlessly via asynchronous API (`/api/notices/<id>/toggle-save`).
+- Quick-access "My Saved Notices" section on the student dashboard.
 
-### 5. Review & Publishing Verification Workflow (`app/templates/admin_review.html`)
-- **CRITICAL SAFETY GUARANTEE**: *Newly ingested notices are saved strictly in `status='draft'`. Unverified extracted deadlines are NEVER automatically published to students.*
-- Upon upload, administrators are immediately redirected to the dedicated review portal (`/admin/notices/<id>/review`).
-- The review interface displays:
-  - **Original Document Viewer**: Embedded high-fidelity viewer for PDFs or full-resolution image preview.
-  - **Editable Extracted OCR Text**: Full raw extracted transcript, allowing administrators to correct OCR typos before indexing.
-  - **Candidate Metadata Editor**: Pre-filled inputs for title, category, department, venue, event date, eligibility, and a prominently highlighted **Deadline Verification Badge**.
-- Administrator has two explicit choices:
-  - **"Verify & Publish Live"**: Transitions notice status to `published`, immediately surfacing it on the student dashboard, search index, and homepage.
-  - **"Save Changes as Draft"**: Preserves all corrections in `status='draft'` for future administrative approval.
-
----
-
-## 🔒 Security & Access Control
-
-1. **Role-Based Guards**:
-   - Only administrators (`@admin_required`) can access `/admin/notices/create`, `/admin/notices/<id>/review`, `/admin/notices/<id>/publish`, and `/admin/notices/<id>/delete`.
-   - Students attempting to reach these routes directly receive **HTTP 403 Forbidden**.
-2. **CSRF Protection**:
-   - Cryptographically strong synchronizer tokens validated on all upload, review, and delete form submissions.
-3. **Safe Redirections & Clean File Unlinking**:
-   - Deleting a notice cleanly unlinks and removes its physical attachment from the disk storage.
+### 5. Personalized Student Relevance (`app/services/personalization.py`)
+- Prioritizes notices tailored to the student's profile:
+  - **Department Match** (+10.0 points): Notices specifically issued for the student's department (+5.0 for campus-wide).
+  - **Academic Year Match** (+8.0 points): Circulars targeting the student's academic year (e.g. "3rd Year", "Pre-final Year").
+  - **Student-Selected Feed Interests** (+7.0 points): Circulars in categories selected by the student via the Feed Preferences modal.
+  - **Urgent Deadline Urgency** (+4.0 points): Upcoming deadlines within 7 days.
+  - **Recency Boost** (+2.0 points): Recently published circulars (within 3 days).
+- **CRITICAL**: *Never hides non-matching published notices!* All published notices remain accessible and searchable, with personalized recommendations prominently highlighted at the top.
 
 ---
 
-## 🧪 Automated Testing Suite (51 Tests)
+## 🧪 Comprehensive Automated Test Suite (73 Tests)
 
-NoticeLens includes a comprehensive 51-test automated suite with 100% passing tests:
+NoticeLens includes 73 automated tests covering all project phases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
@@ -149,52 +144,55 @@ NoticeLens includes a comprehensive 51-test automated suite with 100% passing te
 **Results:**
 ```text
 ----------------------------------------------------------------------
-Ran 51 tests in 37.436s
+Ran 73 tests in 61.070s
 
 OK
 ```
 
 #### Test Suite Breakdown:
-- **`tests/test_ocr_upload.py` (13 Phase 5 OCR & Upload Tests)**:
-  - `test_information_extractor_comprehensive`: Verifies multi-field extraction from realistic circular text.
-  - `test_information_extractor_does_not_fabricate_missing_data`: Guarantees non-fabrication of missing dates/venues.
-  - `test_image_preprocessing_pipeline`: Tests Pillow grayscale, contrast, noise filtering, and thresholding.
-  - `test_text_based_pdf_extraction`: Tests direct text extraction and metadata parsing from PDF documents.
-  - `test_multipage_pdf_extraction`: Tests combining multi-page PDFs into unified text stream.
-  - `test_scanned_pdf_graceful_handling`: Tests graceful fallback for scanned/empty PDFs without crashing.
-  - `test_clear_and_low_quality_image_handling`: Tests processing of clear and noisy/low-contrast images.
-  - `test_file_upload_validation`: Enforces extension and MIME-type white-listing; rejects executables.
-  - `test_notice_upload_initial_draft_status`: Confirms uploaded notices strictly enter `draft` status.
-  - `test_admin_review_and_publish_action`: Confirms admin review and live publication workflow.
-  - `test_admin_save_changes_as_draft`: Confirms saving draft corrections without publishing.
-  - `test_student_cannot_upload_or_review`: Confirms students are blocked (HTTP 403) from upload and review.
-  - `test_notice_deletion_cleans_stored_file`: Confirms deletion removes database record and disk file.
-- **`tests/test_auth.py` (13 Authentication & CSRF Tests)**
-- **`tests/test_database.py` (11 Relational & Security Tests)**
-- **`tests/test_pages.py` (8 Frontend Pages Tests)**
-- **`tests/test_app.py` (6 API & Static Asset Tests)**
+- **`tests/test_intelligence_search.py` (22 Phase 6 Tests)**:
+  - `test_initial_categories_seeded`: Validates the 9 institutional categories.
+  - `test_automatic_categorization_rules`: Validates rule-based classification across all 9 categories.
+  - `test_admin_can_correct_assigned_category`: Confirms admin override of assigned category.
+  - `test_search_by_title`: Verifies search matching title keywords.
+  - `test_search_by_extracted_text`: Verifies search matching OCR text keywords.
+  - `test_search_by_description`: Verifies search matching description keywords.
+  - `test_search_by_department`: Verifies search matching target departments.
+  - `test_search_by_category_name`: Verifies search matching category taxonomy.
+  - `test_search_api_endpoint`: Tests `/api/notices/search` JSON API endpoint.
+  - `test_filter_by_category`: Tests category-specific filtering.
+  - `test_filter_by_department`: Tests department-specific filtering.
+  - `test_filter_by_deadline_urgent`: Tests filtering by urgent deadlines (&le; 7 days).
+  - `test_filter_by_upcoming_event_date`: Tests filtering by upcoming event dates.
+  - `test_combined_search_and_filters`: Tests combining search, category, and department simultaneously.
+  - `test_save_and_unsave_notice`: Tests bookmarking, retrieval, duplicate prevention, and unsaving.
+  - `test_toggle_save_api_endpoint`: Tests asynchronous `/api/notices/<id>/toggle-save` endpoint.
+  - `test_personalization_prioritizes_department_and_year`: Confirms department & year relevance scoring.
+  - `test_personalization_prioritizes_student_interests`: Confirms interest category boost.
+  - `test_personalization_does_not_hide_other_notices`: Confirms all notices remain visible.
+  - `test_update_student_interests_api`: Tests updating student feed interests via API.
+  - `test_student_dashboard_displays_all_components`: Tests rendering of recommended, upcoming, and saved notices.
+  - `test_student_dashboard_search_and_filters_in_html`: Tests HTML search and filter parameters.
+- **`tests/test_ocr_upload.py` (13 Phase 5 Tests)**
+- **`tests/test_auth.py` (13 Phase 4 Tests)**
+- **`tests/test_database.py` (11 Phase 2 Tests)**
+- **`tests/test_pages.py` (8 Phase 3 Tests)**
+- **`tests/test_app.py` (6 Phase 1 Tests)**
 
 ---
 
-## 🏃 Running & Demonstrating Notice Upload & OCR
+## 🏃 Running & Testing in the Browser
 
 1. **Start the Flask Application**:
    ```powershell
    .\.venv\Scripts\python.exe run.py
    ```
-2. **Sign In as Administrator**:
-   - Open `http://127.0.0.1:5000/login` in your browser.
-   - Click **"Admin Account"** (`admin@college.edu` / `AdminPassword123!`) to log in.
-3. **Upload a Notice Document**:
-   - In the Admin Command Center, click **"Upload Circular"**.
-   - Select or drag-and-drop a PDF, PNG, or JPG circular.
-   - Observe live file size and format validation in the modal.
-   - Click **"Upload & Extract with OCR"**.
-4. **Review Extracted Intelligence**:
-   - Notice that the notice is created in **Draft** mode.
-   - View the original document preview on the left alongside the editable raw OCR text.
-   - Review and verify the candidate metadata, deadline date, and category on the right.
-   - Click **"Verify & Publish Live"** to release the notice to all students.
-5. **Verify as Student**:
-   - Log out and log in as a student (`student@college.edu` / `StudentPassword123!`).
-   - Observe the published circular appearing on the student dashboard with verified deadlines, downloadable attachment, and bookmarking.
+2. **Sign In as Student**:
+   - Navigate to `http://127.0.0.1:5000/login`.
+   - Click **"Student Account"** (`student@college.edu` / `StudentPassword123!`).
+3. **Explore Intelligence & Search**:
+   - **Recommended Notices**: View prioritized circulars matching your department, year, and interests.
+   - **Multi-Field Search**: Type keywords into the search box (matches title, OCR text, description, department, category).
+   - **Filter by Criteria**: Filter by department, upcoming deadlines (&le; 7 days), or category pills.
+   - **Customize Interests**: Click **"Feed Preferences"** to select favorite categories and see recommendations adjust in real time.
+   - **Bookmarks**: Click **"Save Notice"** on any card to add it to your Saved Notices collection.

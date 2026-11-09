@@ -223,6 +223,120 @@ def get_notices(department: Optional[str] = None, category_id: Optional[int] = N
     return query.order_by(Notice.created_at.desc()).limit(limit).offset(offset).all()
 
 
+def search_and_filter_notices(
+    query_str: Optional[str] = None,
+    category_id: Optional[int] = None,
+    category_name: Optional[str] = None,
+    department: Optional[str] = None,
+    event_date_filter: Optional[str] = None,
+    deadline_filter: Optional[str] = None,
+    sort_by: str = "recent",
+    status: str = Notice.STATUS_PUBLISHED,
+    limit: Optional[int] = None,
+    offset: int = 0
+) -> List[Notice]:
+    """
+    Search and filter notices across title, extracted_text, description, department, and category.
+    Allows students to filter by category, department, event date, deadline, and recency.
+    """
+    from sqlalchemy import or_
+    from datetime import datetime, timezone, timedelta
+
+    query = Notice.query.filter(Notice.status == status)
+
+    # 1. Multi-field keyword search across:
+    # - Notice title
+    # - Extracted text
+    # - Description
+    # - Department
+    # - Category
+    if query_str and query_str.strip():
+        term = f"%{query_str.strip()}%"
+        query = query.outerjoin(Notice.category).filter(
+            or_(
+                Notice.title.ilike(term),
+                Notice.extracted_text.ilike(term),
+                Notice.description.ilike(term),
+                Notice.department.ilike(term),
+                Category.category_name.ilike(term)
+            )
+        )
+
+    # 2. Category filtering (by ID or Name)
+    if category_id:
+        query = query.filter(Notice.category_id == category_id)
+    elif category_name and category_name.lower() not in ("all", "all circulars", ""):
+        query = query.join(Notice.category).filter(Category.category_name.ilike(category_name.strip()))
+
+    # 3. Department filtering
+    if department and department.lower() not in ("all", "all departments", ""):
+        dept_term = f"%{department.strip()}%"
+        query = query.filter(
+            or_(
+                Notice.department.ilike(dept_term),
+                Notice.department.ilike("%Campus Wide%"),
+                Notice.department.ilike("%All%")
+            )
+        )
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    # 4. Event Date filtering
+    if event_date_filter:
+        flt = event_date_filter.strip().lower()
+        if flt == "upcoming":
+            query = query.filter(Notice.event_date >= now)
+        elif flt == "past":
+            query = query.filter(Notice.event_date < now)
+        elif flt == "has_event":
+            query = query.filter(Notice.event_date.isnot(None))
+
+    # 5. Deadline filtering
+    if deadline_filter:
+        d_flt = deadline_filter.strip().lower()
+        if d_flt == "upcoming":
+            query = query.filter(Notice.deadline >= now)
+        elif d_flt == "urgent_7d":
+            query = query.filter(Notice.deadline >= now, Notice.deadline <= now + timedelta(days=7))
+        elif d_flt == "has_deadline":
+            query = query.filter(Notice.deadline.isnot(None))
+
+    # 6. Sorting / Recency
+    if sort_by == "deadline":
+        query = query.order_by(Notice.deadline.asc().nullslast(), Notice.created_at.desc())
+    elif sort_by == "event_date":
+        query = query.order_by(Notice.event_date.asc().nullslast(), Notice.created_at.desc())
+    elif sort_by == "title":
+        query = query.order_by(Notice.title.asc())
+    else:  # "recent" default
+        query = query.order_by(Notice.created_at.desc())
+
+    if offset:
+        query = query.offset(offset)
+    if limit:
+        query = query.limit(limit)
+
+    return query.all()
+
+
+def update_user_interests(user_id: int, interests: List[str]) -> User:
+    """Update student-selected interest categories."""
+    user = db.session.get(User, user_id)
+    if not user:
+        raise ValueError(f"User {user_id} does not exist.")
+
+    clean_interests = ",".join([i.strip() for i in interests if i.strip()])
+    user.interests = clean_interests or None
+    try:
+        db.session.commit()
+        return user
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        logger.error("Failed to update user interests: %s", exc)
+        raise RuntimeError("Database error updating interests.") from exc
+
+
+
 # ---------------------------------------------------------------------------
 # Saved Notice (Bookmarks) Operations
 # ---------------------------------------------------------------------------

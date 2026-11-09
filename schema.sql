@@ -117,12 +117,15 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
 -- Initial Seed Data: Categories
 -- -----------------------------------------------------------------------------
 INSERT INTO categories (category_name, description) VALUES
-('Examinations', 'Semester exam schedules, hall tickets, revaluation, and grade cards.'),
-('Placements & Internships', 'Campus recruitment drives, internship offers, and company criteria.'),
-('Admissions', 'Course enrollment, fee payment notices, and academic registration.'),
-('Events & Workshops', 'Hackathons, technical symposiums, cultural fests, and guest lectures.'),
-('Scholarships', 'State and institutional financial assistance, merit awards, and bursaries.'),
-('General Notices', 'Administrative circulars, holiday announcements, and facility updates.')
+('Examinations', 'Semester examination schedules, hall tickets, revaluation, timetables, and grading circulars.'),
+('Workshops', 'Hands-on technical workshops, training bootcamps, and faculty development.'),
+('Internships', 'Summer internship opportunities, research fellowships, and stipends.'),
+('Hackathons', 'Coding competitions, hackathons, ideathons, and innovation challenges.'),
+('College Events', 'Cultural fests, sports tournaments, athletics, and annual day celebrations.'),
+('Placements', 'Campus placement drives, corporate recruitment, and salary packages.'),
+('Scholarships', 'Merit-based scholarships, financial aid, and fee concessions.'),
+('Academic Announcements', 'Syllabus updates, attendance requirements, holiday lists, and official circulars.'),
+('Other', 'General institutional circulars and miscellaneous notices.')
 ON DUPLICATE KEY UPDATE description=VALUES(description);
 
 -- -----------------------------------------------------------------------------

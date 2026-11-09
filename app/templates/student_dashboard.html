@@ -10,16 +10,22 @@
             <div>
                 <span class="badge badge-primary" style="margin-bottom: 0.5rem;">Student Notice Stream</span>
                 <h1 style="font-size: 1.85rem; font-weight: 800; color: var(--navy-900);">
-                    Welcome back, {{ student.full_name if student else 'Alex Student' }}!
+                    Welcome back, {{ student.full_name if student else 'Student' }}!
                 </h1>
                 <p style="color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem;">
-                    Department of <strong>{{ student.department if student and student.department else 'Computer Science' }}</strong> • 
-                    Academic Year: <strong>{{ student.academic_year if student and student.academic_year else '3rd Year' }}</strong>
+                    Department: <strong>{{ student.department if student and student.department else 'General Engineering' }}</strong> • 
+                    Academic Year: <strong>{{ student.academic_year if student and student.academic_year else 'Undergraduate' }}</strong>
+                    {% if student and student.interest_list %}
+                        • Interests: <strong>{{ student.interest_list|join(', ') }}</strong>
+                    {% endif %}
                 </p>
             </div>
-            <div style="display: flex; gap: 0.75rem;">
-                <a href="#savedNoticesSection" class="btn btn-secondary">
-                    <span>🔖</span> View Saved Notices ({{ saved_notices|length }})
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                <button type="button" id="openInterestsModalBtn" class="btn btn-outline" style="font-size: 0.88rem;">
+                    <span>⚙️</span> Feed Preferences
+                </button>
+                <a href="#savedNoticesSection" class="btn btn-secondary" style="font-size: 0.88rem;">
+                    <span>🔖</span> Saved Bookmarks ({{ saved_notices|length }})
                 </a>
             </div>
         </div>
@@ -36,6 +42,14 @@
         </div>
 
         <div class="metric-card">
+            <div class="metric-icon" style="background: #ecfdf5; color: #059669;">🎯</div>
+            <div class="metric-info">
+                <div class="metric-value">{{ stats.recommended_count }}</div>
+                <div class="metric-label">Personalized Matches</div>
+            </div>
+        </div>
+
+        <div class="metric-card">
             <div class="metric-icon" style="background: #fee2e2; color: var(--danger);">⏰</div>
             <div class="metric-info">
                 <div class="metric-value">{{ stats.upcoming_deadlines }}</div>
@@ -46,179 +60,401 @@
         <div class="metric-card">
             <div class="metric-icon" style="background: #fef3c7; color: var(--warning);">🔖</div>
             <div class="metric-info">
-                <div class="metric-value">{{ saved_notices|length }}</div>
-                <div class="metric-label">Saved Bookmarks</div>
-            </div>
-        </div>
-
-        <div class="metric-card">
-            <div class="metric-icon" style="background: #e0f2fe; color: #0284c7;">🏛️</div>
-            <div class="metric-info">
-                <div class="metric-value">{{ categories|length }}</div>
-                <div class="metric-label">Notice Categories</div>
+                <div class="metric-value">{{ stats.saved_count }}</div>
+                <div class="metric-label">Saved Notices</div>
             </div>
         </div>
     </div>
 
-    <!-- Search & Filter Controls -->
-    <div class="filter-bar">
-        <div class="search-input-wrapper">
-            <span class="search-icon">🔍</span>
-            <input type="text" id="noticeSearchInput" class="search-input" placeholder="Search notices by title, department, or keyword...">
+    <!-- SECTION 1: Recommended Notices (Personalized Relevance) -->
+    {% if recommended_notices %}
+        <div class="card" style="background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); margin-bottom: 2.5rem; border: 1px solid #e2e8f0; border-top: 4px solid var(--accent);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                    <span style="font-size: 1.4rem;">🎯</span>
+                    <div>
+                        <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900); margin: 0;">
+                            Recommended for You
+                        </h2>
+                        <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.15rem 0 0 0;">
+                            Prioritized based on your department ({{ student.department }}), academic year, and interests.
+                        </p>
+                    </div>
+                </div>
+                <span class="badge badge-primary">{{ recommended_notices|length }} Priority Matches</span>
+            </div>
+
+            <div class="grid-2">
+                {% for item in recommended_notices %}
+                    {% set n = item.notice %}
+                    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: var(--radius-md); padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow-sm); transition: transform 0.2s;" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='#cbd5e1'">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                                    <span class="badge badge-primary">{{ n.category.category_name if n.category else 'General' }}</span>
+                                    {% for reason in item.match_reasons %}
+                                        <span class="badge badge-success" style="font-size: 0.7rem;">✓ {{ reason }}</span>
+                                    {% endfor %}
+                                </div>
+                                {% if n.deadline %}
+                                    <span class="badge badge-urgent" style="font-size: 0.7rem;">⏳ {{ n.deadline.strftime('%b %d') }}</span>
+                                {% endif %}
+                            </div>
+
+                            <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.4rem;">
+                                <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="color: var(--navy-900); text-decoration: none;">
+                                    {{ n.title }}
+                                </a>
+                            </h3>
+
+                            <p style="font-size: 0.85rem; color: var(--navy-700); line-height: 1.5; margin-bottom: 0.75rem;">
+                                {{ n.description or n.extracted_text|truncate(120) if n.extracted_text else 'Notice details available in circular document.' }}
+                            </p>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 0.75rem; margin-top: 0.5rem;">
+                            <span style="font-size: 0.78rem; color: var(--text-muted);">
+                                🏢 {{ n.department or 'Campus Wide' }}
+                            </span>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" 
+                                        class="btn-save {% if n.id in saved_notice_ids %}saved{% endif %}" 
+                                        data-notice-id="{{ n.id }}"
+                                        style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">
+                                    {% if n.id in saved_notice_ids %}★ Saved{% else %}🔖 Save{% endif %}
+                                </button>
+                                <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" class="btn btn-sm btn-primary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">
+                                    View <span>→</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- SECTION 2: Search & Advanced Filter Controls -->
+    <form id="searchFilterForm" method="GET" action="{{ url_for('main.student_dashboard') }}" style="margin-bottom: 1.5rem;">
+        <div class="filter-bar" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <div class="search-input-wrapper" style="flex: 2; min-width: 260px;">
+                <span class="search-icon">🔍</span>
+                <input type="text" 
+                       id="noticeSearchInput" 
+                       name="q" 
+                       value="{{ search_query }}" 
+                       class="search-input" 
+                       placeholder="Search circulars by keyword across title, text, department, category...">
+            </div>
+
+            <select id="departmentFilter" name="department" class="select-filter" style="flex: 1; min-width: 170px;" onchange="document.getElementById('searchFilterForm').submit()">
+                <option value="all" {% if not selected_department or selected_department == 'all' %}selected{% endif %}>All Departments</option>
+                <option value="Computer Science" {% if selected_department == 'Computer Science' %}selected{% endif %}>Computer Science</option>
+                <option value="Information Technology" {% if selected_department == 'Information Technology' %}selected{% endif %}>Information Technology</option>
+                <option value="Electronics & Communication" {% if selected_department == 'Electronics & Communication' %}selected{% endif %}>Electronics & Communication</option>
+                <option value="Mechanical Engineering" {% if selected_department == 'Mechanical Engineering' %}selected{% endif %}>Mechanical Engineering</option>
+                <option value="Civil Engineering" {% if selected_department == 'Civil Engineering' %}selected{% endif %}>Civil Engineering</option>
+                <option value="Training & Placement Cell" {% if selected_department == 'Training & Placement Cell' %}selected{% endif %}>Training & Placement Cell</option>
+                <option value="Controller of Examinations" {% if selected_department == 'Controller of Examinations' %}selected{% endif %}>Controller of Examinations</option>
+                <option value="Campus Wide" {% if selected_department == 'Campus Wide' %}selected{% endif %}>Campus Wide</option>
+            </select>
+
+            <select id="deadlineFilter" name="deadline_filter" class="select-filter" style="flex: 1; min-width: 160px;" onchange="document.getElementById('searchFilterForm').submit()">
+                <option value="" {% if not deadline_filter %}selected{% endif %}>All Deadlines</option>
+                <option value="urgent_7d" {% if deadline_filter == 'urgent_7d' %}selected{% endif %}>⏰ Urgent (&le; 7 Days)</option>
+                <option value="upcoming" {% if deadline_filter == 'upcoming' %}selected{% endif %}>Upcoming Deadlines</option>
+                <option value="has_deadline" {% if deadline_filter == 'has_deadline' %}selected{% endif %}>Has Deadline</option>
+            </select>
+
+            <select id="sortByFilter" name="sort_by" class="select-filter" style="flex: 1; min-width: 150px;" onchange="document.getElementById('searchFilterForm').submit()">
+                <option value="recent" {% if sort_by == 'recent' %}selected{% endif %}>Recently Published</option>
+                <option value="deadline" {% if sort_by == 'deadline' %}selected{% endif %}>Nearest Deadline</option>
+                <option value="event_date" {% if sort_by == 'event_date' %}selected{% endif %}>Event Date</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A-Z)</option>
+            </select>
+
+            <button type="submit" class="btn btn-primary" style="padding: 0.6rem 1.25rem;">Filter</button>
+            {% if search_query or selected_category or (selected_department and selected_department != 'all') or deadline_filter or (sort_by and sort_by != 'recent') %}
+                <a href="{{ url_for('main.student_dashboard') }}" class="btn btn-secondary" style="padding: 0.6rem 1rem;" title="Clear all filters">Reset</a>
+            {% endif %}
         </div>
 
-        <select id="departmentFilter" class="select-filter">
-            <option value="all">All Departments</option>
-            <option value="Computer Science">Computer Science & IT</option>
-            <option value="Engineering">Engineering Departments</option>
-            <option value="Campus Wide">Campus Wide</option>
-            <option value="Physical Education">Physical Education & Sports</option>
-        </select>
-    </div>
+        <input type="hidden" id="categoryParamInput" name="category" value="{{ selected_category }}">
+    </form>
 
-    <!-- Category Pills -->
-    <div class="category-pills">
-        <button class="category-pill-btn active" data-category="all">All Circulars</button>
+    <!-- Category Filter Pills -->
+    <div class="category-pills" style="margin-bottom: 2rem;">
+        <button type="button" 
+                class="category-pill-btn {% if not selected_category or selected_category == 'all' %}active{% endif %}" 
+                data-category="all"
+                onclick="applyCategoryFilter('all')">
+            All Circulars ({{ stats.total_notices }})
+        </button>
         {% for cat in categories %}
-            <button class="category-pill-btn" data-category="{{ cat.category_name }}">
-                {{ cat.category_name }}
+            <button type="button" 
+                    class="category-pill-btn {% if selected_category == cat.category_name %}active{% endif %}" 
+                    data-category="{{ cat.category_name }}"
+                    onclick="applyCategoryFilter('{{ cat.category_name }}')">
+                {{ cat.category_name }} ({{ cat.notices.filter_by(status='published').count() }})
             </button>
         {% endfor %}
     </div>
 
-    <!-- Recent Notices Grid -->
+    <!-- SECTION 3: Main Published Notices Grid -->
     <div style="margin-bottom: 3.5rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-            <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--navy-900);">
-                Published Campus Notices
-            </h2>
-            <span style="font-size: 0.85rem; color: var(--text-muted);">
-                Showing {{ notices|length }} circulars
-            </span>
-        </div>
-
-        <div class="grid-3" id="noticeCardsGrid">
-            {% for notice in notices %}
-                <div class="notice-card" 
-                     data-title="{{ notice.title }}" 
-                     data-department="{{ notice.department or 'Campus Wide' }}"
-                     data-category="{{ notice.category.category_name if notice.category else 'General' }}"
-                     data-description="{{ notice.description or '' }}">
-                    <div>
-                        <div class="notice-card-header">
-                            <span class="badge badge-primary">
-                                {{ notice.category.category_name if notice.category else 'General Notice' }}
-                            </span>
-                            {% if notice.deadline %}
-                                <span class="badge badge-urgent">
-                                    ⏰ Deadline Soon
-                                </span>
-                            {% endif %}
-                        </div>
-
-                        <h3 class="notice-title">
-                            <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" style="color: inherit;">
-                                {{ notice.title }}
-                            </a>
-                        </h3>
-
-                        <p class="notice-description">
-                            {{ notice.description or 'No summary available.' }}
-                        </p>
-                    </div>
-
-                    <div>
-                        <div class="notice-meta-list">
-                            {% if notice.department %}
-                                <div class="notice-meta-item">
-                                    <span class="meta-icon">🏢</span>
-                                    <span><strong>Dept:</strong> {{ notice.department }}</span>
-                                </div>
-                            {% endif %}
-                            {% if notice.event_date %}
-                                <div class="notice-meta-item">
-                                    <span class="meta-icon">📅</span>
-                                    <span><strong>Event:</strong> {{ notice.event_date.strftime('%b %d, %Y') }}</span>
-                                </div>
-                            {% endif %}
-                            {% if notice.deadline %}
-                                <div class="notice-meta-item" style="color: var(--danger-text);">
-                                    <span class="meta-icon">⏳</span>
-                                    <span><strong>Deadline:</strong> {{ notice.deadline.strftime('%b %d, %Y') }}</span>
-                                </div>
-                            {% endif %}
-                            {% if notice.venue %}
-                                <div class="notice-meta-item">
-                                    <span class="meta-icon">📍</span>
-                                    <span><strong>Venue:</strong> {{ notice.venue }}</span>
-                                </div>
-                            {% endif %}
-                        </div>
-
-                        <div class="notice-card-footer">
-                            <button type="button" 
-                                    class="btn-save {% if notice.id in saved_notice_ids %}saved{% endif %}" 
-                                    data-notice-id="{{ notice.id }}">
-                                {% if notice.id in saved_notice_ids %}
-                                    <span>★</span> Saved
-                                {% else %}
-                                    <span>🔖</span> Save Notice
-                                {% endif %}
-                            </button>
-
-                            <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-primary">
-                                View Intelligence <span>→</span>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
-
-    <!-- Saved Notices Section -->
-    <div id="savedNoticesSection" class="card" style="margin-bottom: 2rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
-                <span style="font-size: 1.5rem;">🔖</span>
-                <div>
-                    <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--navy-900);">My Saved Notices</h2>
-                    <p style="color: var(--text-muted); font-size: 0.85rem;">Quick bookmarks for offline recall and tracking.</p>
-                </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div>
+                <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--navy-900); margin: 0;">
+                    All Campus Notices
+                </h2>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem;">
+                    Showing {{ notices|length }} circulars matching your criteria. (All relevant notices remain browsable).
+                </p>
             </div>
-            <span class="badge badge-neutral">{{ saved_notices|length }} Saved</span>
         </div>
 
-        {% if saved_notices %}
-            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                {% for item in saved_notices %}
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.2rem; background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); flex-wrap: wrap; gap: 0.75rem;">
+        {% if ranked_notices %}
+            <div class="grid-3" id="noticeCardsGrid">
+                {% for item in ranked_notices %}
+                    {% set notice = item.notice %}
+                    <div class="notice-card" 
+                         data-title="{{ notice.title }}" 
+                         data-department="{{ notice.department or 'Campus Wide' }}"
+                         data-category="{{ notice.category.category_name if notice.category else 'General' }}"
+                         data-description="{{ notice.description or '' }}"
+                         data-extracted="{{ notice.extracted_text or '' }}">
                         <div>
-                            <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" style="font-weight: 600; color: var(--navy-900);">
-                                {{ item.notice.title }}
-                            </a>
-                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
-                                Saved on {{ item.saved_at.strftime('%b %d, %Y') }} • 
-                                Category: {{ item.notice.category.category_name if item.notice.category else 'General' }}
+                            <div class="notice-card-header">
+                                <span class="badge badge-primary">
+                                    {{ notice.category.category_name if notice.category else 'General Notice' }}
+                                </span>
+                                {% if notice.deadline %}
+                                    <span class="badge badge-urgent">
+                                        ⏰ {{ notice.deadline.strftime('%b %d') }}
+                                    </span>
+                                {% endif %}
+                                {% if item.match_reasons %}
+                                    <span class="badge badge-success" style="font-size: 0.68rem;" title="{{ item.match_reasons|join(', ') }}">
+                                        🎯 Match
+                                    </span>
+                                {% endif %}
                             </div>
+
+                            <h3 class="notice-title">
+                                <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" style="color: inherit;">
+                                    {{ notice.title }}
+                                </a>
+                            </h3>
+
+                            <p class="notice-description">
+                                {{ notice.description or notice.extracted_text|truncate(120) if notice.extracted_text else 'Official college circular. Click view for details.' }}
+                            </p>
                         </div>
-                        <div style="display: flex; gap: 0.5rem;">
-                            <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" class="btn btn-sm btn-secondary">
-                                Open
-                            </a>
-                            <button type="button" class="btn btn-sm btn-save saved" data-notice-id="{{ item.notice.id }}">
-                                <span>★</span> Saved
-                            </button>
+
+                        <div>
+                            <div class="notice-meta-list">
+                                {% if notice.department %}
+                                    <div class="notice-meta-item">
+                                        <span class="meta-icon">🏢</span>
+                                        <span><strong>Dept:</strong> {{ notice.department }}</span>
+                                    </div>
+                                {% endif %}
+                                {% if notice.event_date %}
+                                    <div class="notice-meta-item">
+                                        <span class="meta-icon">📅</span>
+                                        <span><strong>Event:</strong> {{ notice.event_date.strftime('%b %d, %Y') }}</span>
+                                    </div>
+                                {% endif %}
+                                {% if notice.deadline %}
+                                    <div class="notice-meta-item" style="color: var(--danger-text);">
+                                        <span class="meta-icon">⏳</span>
+                                        <span><strong>Deadline:</strong> {{ notice.deadline.strftime('%b %d, %Y') }}</span>
+                                    </div>
+                                {% endif %}
+                                {% if notice.venue %}
+                                    <div class="notice-meta-item">
+                                        <span class="meta-icon">📍</span>
+                                        <span><strong>Venue:</strong> {{ notice.venue }}</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="notice-card-footer">
+                                <button type="button" 
+                                        class="btn-save {% if notice.id in saved_notice_ids %}saved{% endif %}" 
+                                        data-notice-id="{{ notice.id }}">
+                                    {% if notice.id in saved_notice_ids %}
+                                        <span>★</span> Saved
+                                    {% else %}
+                                        <span>🔖</span> Save Notice
+                                    {% endif %}
+                                </button>
+
+                                <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-primary">
+                                    View Intelligence <span>→</span>
+                                </a>
+                            </div>
                         </div>
                     </div>
                 {% endfor %}
             </div>
         {% else %}
-            <p style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 2rem;">
-                You haven't bookmarked any circulars yet. Click "Save Notice" on any card above to track it here.
-            </p>
+            <div class="card" style="text-align: center; padding: 3rem 1rem;">
+                <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🔍</div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; color: var(--navy-900); margin-bottom: 0.5rem;">
+                    No notices found matching your criteria
+                </h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
+                    Try adjusting your keyword search, category, or department filters.
+                </p>
+                <a href="{{ url_for('main.student_dashboard') }}" class="btn btn-secondary">
+                    Clear Filters
+                </a>
+            </div>
         {% endif %}
     </div>
-</div>
-{% endblock %}
 
+    <!-- Two-Column Layout: Upcoming Events & Saved Notices -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 3rem;">
+        <!-- SECTION 4: Upcoming Events Timeline -->
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                    <span style="font-size: 1.3rem;">📅</span>
+                    <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--navy-900); margin: 0;">Upcoming Campus Events</h3>
+                </div>
+                <span class="badge badge-neutral">{{ upcoming_events|length }} Events</span>
+            </div>
+
+            {% if upcoming_events %}
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    {% for evt in upcoming_events %}
+                        <div style="display: flex; gap: 1rem; align-items: flex-start; padding: 0.75rem; background: var(--bg-main); border-radius: var(--radius-md); border-left: 3px solid var(--primary);">
+                            <div style="min-width: 50px; text-align: center; background: #e0e7ff; border-radius: var(--radius-sm); padding: 0.35rem 0.2rem;">
+                                <div style="font-size: 0.7rem; font-weight: 800; color: var(--primary); text-transform: uppercase;">{{ evt.event_date.strftime('%b') }}</div>
+                                <div style="font-size: 1.2rem; font-weight: 800; color: var(--navy-900);">{{ evt.event_date.strftime('%d') }}</div>
+                            </div>
+                            <div style="flex: 1;">
+                                <h4 style="font-size: 0.92rem; font-weight: 700; margin-bottom: 0.2rem;">
+                                    <a href="{{ url_for('main.notice_details', notice_id=evt.id) }}" style="color: var(--navy-900); text-decoration: none;">
+                                        {{ evt.title }}
+                                    </a>
+                                </h4>
+                                <div style="font-size: 0.78rem; color: var(--text-muted);">
+                                    📍 {{ evt.venue or 'Campus Venue' }} • 🏢 {{ evt.department or 'All Batches' }}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color: var(--text-muted); font-size: 0.88rem; text-align: center; padding: 1.5rem 0;">
+                    No scheduled upcoming events at this time.
+                </p>
+            {% endif %}
+        </div>
+
+        <!-- SECTION 5: Saved Notices (Bookmarks) -->
+        <div id="savedNoticesSection" class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                    <span style="font-size: 1.3rem;">🔖</span>
+                    <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--navy-900); margin: 0;">My Saved Notices</h3>
+                </div>
+                <span class="badge badge-neutral" id="savedCountBadge">{{ saved_notices|length }} Saved</span>
+            </div>
+
+            {% if saved_notices %}
+                <div style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 380px; overflow-y: auto;">
+                    {% for item in saved_notices %}
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); gap: 0.5rem;">
+                            <div style="flex: 1; min-width: 0;">
+                                <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" style="font-weight: 600; color: var(--navy-900); font-size: 0.9rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; display: block;">
+                                    {{ item.notice.title }}
+                                </a>
+                                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem;">
+                                    Saved on {{ item.saved_at.strftime('%b %d, %Y') }} • 
+                                    {{ item.notice.category.category_name if item.notice.category else 'General' }}
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 0.4rem;">
+                                <a href="{{ url_for('main.notice_details', notice_id=item.notice.id) }}" class="btn btn-sm btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                    Open
+                                </a>
+                                <button type="button" class="btn btn-sm btn-save saved" data-notice-id="{{ item.notice.id }}" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                    ★ Saved
+                                </button>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color: var(--text-muted); font-size: 0.88rem; text-align: center; padding: 2rem 0;">
+                    You haven't bookmarked any circulars yet. Click <strong>"Save Notice"</strong> on any card above to track it here.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Customize Feed Preferences & Interests -->
+<div id="interestsModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3 style="font-size: 1.2rem; font-weight: 700; color: var(--navy-900);">Customize Feed Preferences</h3>
+            <button type="button" id="closeInterestsModalBtn" style="background: transparent; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form action="{{ url_for('main.update_interests_action') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+                    Select the categories and themes you want prioritized in your personalized recommendation feed.
+                </p>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.5rem;">
+                    {% set student_interests = student.interest_list if student else [] %}
+                    {% for cat in categories %}
+                        <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.85rem; cursor: pointer;">
+                            <input type="checkbox" 
+                                   name="interests" 
+                                   value="{{ cat.category_name }}" 
+                                   {% if cat.category_name in student_interests %}checked{% endif %}>
+                            <span>{{ cat.category_name }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('interestsModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Preferences</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function applyCategoryFilter(catName) {
+    const catInput = document.getElementById('categoryParamInput');
+    const form = document.getElementById('searchFilterForm');
+    if (catInput && form) {
+        catInput.value = catName === 'all' ? '' : catName;
+        form.submit();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const openBtn = document.getElementById('openInterestsModalBtn');
+    const modal = document.getElementById('interestsModal');
+    const closeBtn = document.getElementById('closeInterestsModalBtn');
+
+    if (openBtn && modal) {
+        openBtn.addEventListener('click', () => modal.classList.add('active'));
+    }
+    if (closeBtn && modal) {
+        closeBtn.addEventListener('click', () => modal.classList.remove('active'));
+    }
+});
+</script>
+{% endblock %}

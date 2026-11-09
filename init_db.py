@@ -64,12 +64,15 @@ def seed_baseline_data():
     """Populate default categories, admin user, and sample data if not present."""
     logger.info("Checking baseline categories...")
     default_categories = [
-        ("Examinations", "Semester examination schedules, hall tickets, revaluation, and grading circulars."),
-        ("Placements & Internships", "Campus placement drives, corporate interviews, eligibility, and internships."),
-        ("Admissions", "Enrollment deadlines, fee structures, registration circulars, and course intake."),
-        ("Events & Workshops", "Technical symposiums, hackathons, guest lectures, and cultural fests."),
-        ("Scholarships", "Government and merit-based scholarship announcements, criteria, and forms."),
-        ("General Notices", "Official institutional circulars, campus facility updates, and holiday lists.")
+        ("Examinations", "Semester examination schedules, hall tickets, revaluation, timetables, and grading circulars."),
+        ("Workshops", "Hands-on technical workshops, training bootcamps, and faculty development."),
+        ("Internships", "Summer internship opportunities, research fellowships, and stipends."),
+        ("Hackathons", "Coding competitions, hackathons, ideathons, and innovation challenges."),
+        ("College Events", "Cultural fests, sports tournaments, athletics, and annual day celebrations."),
+        ("Placements", "Campus placement drives, corporate recruitment, and salary packages."),
+        ("Scholarships", "Merit-based scholarships, financial aid, and fee concessions."),
+        ("Academic Announcements", "Syllabus updates, attendance requirements, holiday lists, and official circulars."),
+        ("Other", "General institutional circulars and miscellaneous notices.")
     ]
 
     for name, desc in default_categories:
