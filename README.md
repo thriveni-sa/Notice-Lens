@@ -13,6 +13,7 @@ NoticeLens is an intelligence platform designed to ingest, digitize, categorize,
 - ✅ **Phase 5: Notice Upload & OCR Processing** (Document upload in Admin Command Center, Pillow image enhancement pipeline, pypdf embedded extraction, multi-page text aggregation, Tesseract OCR integration, rule-based candidate metadata extractor without fabrication, draft-status enforcement, and administrator review/verification publishing workflow).
 - ✅ **Phase 6: Notice Intelligence and Search** (Automatic rule-based classification across 9 institutional categories, multi-field keyword search across 5 attributes, multi-criteria filtering by category/department/event date/deadline/recency, persistent saved notice bookmarks with duplicate elimination, student personalized relevance scoring by department/academic year/interests without hiding other circulars, and comprehensive Student Dashboard integration).
 - ✅ **Phase 7: Deadline Reminders and Notifications** (Upcoming deadline visual section with countdown metrics and urgency badges, in-app notification engine with 24-hour window duplicate elimination, student reminder preferences with flexible timing presets [1d, 3d, 1h, custom], reminder management [enable/mute toggle, deletion], RFC 5545 iCalendar [.ics] export, and secure environment-variable SMTP email fallback).
+- ✅ **Phase 8: Final Integration, Testing & Deployment Readiness** (End-to-end integration test suite, 94/94 automated tests passing, schema & seed verification, production WSGI entry point `wsgi.py` with Waitress/Gunicorn, zero CSS/Jinja parsing warnings, environment template completion, and deployment readiness audit).
 
 ---
 
@@ -191,7 +192,18 @@ Ran 84 tests in 74.603s
 OK
 ```
 
-#### Test Suite Breakdown:
+#### Test Suite Breakdown (94 Automated Tests – 100% Passing):
+- **`tests/test_e2e_integration.py` (10 Phase 8 E2E Integration Tests)**:
+  - `test_e2e_landing_page_and_public_views`: Validates brand identity, navigation, and features on public pages.
+  - `test_e2e_student_registration_and_validation`: Verifies student signup, input validation, duplicate email 409 rejection, and password confirmation checks.
+  - `test_e2e_authentication_and_rbac_guards`: Validates student/admin login redirection, session security, and 403 Forbidden access guards.
+  - `test_e2e_admin_notice_upload_review_publish_workflow`: End-to-end ingestion pipeline: file upload -> OCR parsing -> DRAFT state enforcement -> metadata review -> publishing live.
+  - `test_e2e_student_search_filter_and_personalization`: Validates personalized feeds, multi-field keyword search across OCR text, category filtering, and urgent deadline filters.
+  - `test_e2e_saved_notices_and_duplicate_prevention`: Tests asynchronous bookmark saving, duplicate prevention, and unsaving.
+  - `test_e2e_deadline_reminders_and_validation`: Tests reminder creation with presets (`1d`), status toggle/muting, deletion, and rejection of past dates.
+  - `test_e2e_notifications_flow_and_deduplication`: Tests in-app notification dispatch, 24-hour window duplicate suppression, and read state transitions.
+  - `test_e2e_calendar_ics_export`: Validates RFC 5545 `.ics` file generation with all required calendar headers, and 400 rejection for dateless notices.
+  - `test_e2e_health_probe_api`: Validates runtime health checks (`/api/health` and `/api/status`) returning operational status and database dialect.
 - **`tests/test_reminders_notifications.py` (11 Phase 7 Tests)**:
   - `test_upcoming_deadlines_detection_and_countdown`: Verifies 14-day upcoming deadline window, urgency buckets (critical &le;1d, urgent &le;3d, approaching &le;7d, normal), and exclusion of draft/past notices.
   - `test_create_reminder_with_timing_presets`: Verifies reminder scheduling with `1d`, `3d`, `1h`, and `custom` presets across `in_app` and `email` channels.
@@ -235,18 +247,63 @@ OK
 
 ---
 
-## 🏃 Running & Testing in the Browser
+## 🏃 Running & Testing NoticeLens
 
-1. **Start the Flask Application**:
-   ```powershell
-   .\.venv\Scripts\python.exe run.py
-   ```
-2. **Sign In as Student**:
-   - Navigate to `http://127.0.0.1:5000/login`.
-   - Click **"Student Account"** (`student@college.edu` / `StudentPassword123!`).
-3. **Explore Intelligence & Search**:
-   - **Recommended Notices**: View prioritized circulars matching your department, year, and interests.
-   - **Multi-Field Search**: Type keywords into the search box (matches title, OCR text, description, department, category).
-   - **Filter by Criteria**: Filter by department, upcoming deadlines (&le; 7 days), or category pills.
-   - **Customize Interests**: Click **"Feed Preferences"** to select favorite categories and see recommendations adjust in real time.
-   - **Bookmarks**: Click **"Save Notice"** on any card to add it to your Saved Notices collection.
+### 1. Database Initialization & Seeding
+```powershell
+# Create all tables and seed standard categories, demo accounts, and notices:
+.\.venv\Scripts\python.exe init_db.py
+```
+
+### 2. Execute the Automated Test Suite (94 Tests)
+```powershell
+# Run the entire test discovery suite:
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+
+# Or run specific test modules:
+.\.venv\Scripts\python.exe -m unittest tests.test_e2e_integration
+.\.venv\Scripts\python.exe -m unittest tests.test_reminders_notifications
+.\.venv\Scripts\python.exe -m unittest tests.test_intelligence_search
+```
+
+### 3. Launch Development Server
+```powershell
+.\.venv\Scripts\python.exe run.py
+```
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
+
+### 4. Launch Production WSGI Server (Waitress / Gunicorn)
+```powershell
+# Windows / Cross-Platform with Waitress:
+.\.venv\Scripts\python.exe wsgi.py
+
+# Linux / Docker with Gunicorn:
+gunicorn -w 4 -b 0.0.0.0:5000 wsgi:application
+```
+
+### 5. Pre-Seeded Default Accounts
+
+| Role | Email Address | Password | Permissions |
+| :--- | :--- | :--- | :--- |
+| **Admin** | `admin@college.edu` | `AdminPassword123!` | Circular upload, OCR review, publish, delete |
+| **Student** | `student@college.edu` | `StudentPassword123!` | Personalized feed, search, filter, reminders, bookmarks |
+
+---
+
+## 🔌 API Endpoints Quick Reference
+
+| Method | Endpoint | Description | Access |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Service health status | Public |
+| `GET` | `/api/status` | Runtime dialect and entity count diagnostic | Public |
+| `GET` | `/api/notices` | Published notices JSON preview | Public |
+| `GET` | `/api/categories` | Institutional categories list | Public |
+| `GET` | `/api/notices/search` | Multi-field search and filter API | Public |
+| `POST` | `/api/notices/<id>/toggle-save` | Toggle notice bookmark (saved notice) | Student |
+| `POST` | `/api/student/interests` | Update student category interest preferences | Student |
+| `GET` | `/api/notifications` | Fetch student in-app notifications and unread badge count | Student |
+| `POST` | `/api/notifications/<id>/read` | Mark individual notification as read | Student |
+| `POST` | `/api/notifications/read-all` | Mark all user notifications as read | Student |
+| `POST` | `/api/reminders/<id>/toggle` | Toggle reminder active/muted state | Student |
+| `POST` | `/api/reminders/<id>/delete` | Delete configured reminder setting | Student |
+| `GET` | `/notices/<id>/calendar.ics` | Export RFC 5545 iCalendar event | Public / Student |

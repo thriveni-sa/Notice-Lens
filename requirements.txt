@@ -15,3 +15,6 @@ pypdf>=4.0.0
 
 # Utilities & Development
 requests>=2.31.0
+
+# Production WSGI Server
+waitress>=3.0.0

@@ -68,6 +68,10 @@ def validate_registration_data(data: Dict[str, Any]) -> Tuple[bool, Optional[str
     if not pass_ok:
         return False, pass_err, {}
 
+    confirm_password = data.get("confirm_password")
+    if confirm_password is not None and password != confirm_password:
+        return False, "Passwords do not match. Please re-enter.", {}
+
     # 4. Department validation
     if not department or not isinstance(department, str) or len(department.strip()) < 2:
         return False, "Please select or specify your department.", {}

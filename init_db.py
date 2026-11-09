@@ -13,7 +13,7 @@ from datetime import datetime, timezone, timedelta
 import pymysql
 from sqlalchemy.exc import SQLAlchemyError, OperationalError
 from app import create_app, db
-from app.models import User, Category, Notice
+from app.models import User, Category, Notice, SavedNotice, ReminderSetting, Notification
 from config import Config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -152,7 +152,7 @@ def seed_baseline_data():
                 venue="Virtual Assessment & Campus Placement Center",
                 department="Computer Science & IT",
                 eligibility="Pre-Final Year Students (CGPA >= 8.0, No active backlogs)",
-                category_id=cat_map.get("Placements & Internships"),
+                category_id=cat_map.get("Internships") or cat_map.get("Placements"),
                 status=Notice.STATUS_PUBLISHED,
                 uploaded_by=admin_user.id if admin_user else None
             ),
@@ -168,7 +168,7 @@ def seed_baseline_data():
                 venue="Innovation Hub & Central Computing Facility",
                 department="All Departments",
                 eligibility="Interdisciplinary teams of 6 students (at least 1 female teammate)",
-                category_id=cat_map.get("Events & Workshops"),
+                category_id=cat_map.get("Hackathons") or cat_map.get("College Events"),
                 status=Notice.STATUS_PUBLISHED,
                 uploaded_by=admin_user.id if admin_user else None
             ),
@@ -200,7 +200,7 @@ def seed_baseline_data():
                 venue="Central Library, Floors 2 & 3",
                 department="Campus Wide",
                 eligibility="Valid Student Identity Card required for night entry",
-                category_id=cat_map.get("General Notices"),
+                category_id=cat_map.get("Academic Announcements") or cat_map.get("Other"),
                 status=Notice.STATUS_PUBLISHED,
                 uploaded_by=admin_user.id if admin_user else None
             ),
@@ -216,7 +216,7 @@ def seed_baseline_data():
                 venue="College Main Sports Ground",
                 department="Physical Education & Sports",
                 eligibility="Open to all bona fide college students with sports medical clearance",
-                category_id=cat_map.get("Events & Workshops"),
+                category_id=cat_map.get("College Events") or cat_map.get("Workshops"),
                 status=Notice.STATUS_DRAFT,
                 uploaded_by=admin_user.id if admin_user else None
             )

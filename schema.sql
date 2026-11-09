@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('admin', 'student') NOT NULL DEFAULT 'student',
     department VARCHAR(100) NULL,
     academic_year VARCHAR(50) NULL,
+    interests VARCHAR(255) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_users_email UNIQUE (email),
     INDEX idx_users_role (role),
@@ -111,6 +112,27 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
         REFERENCES notices(id) ON DELETE CASCADE ON UPDATE CASCADE,
     INDEX idx_reminders_user_date (user_id, reminder_date),
     INDEX idx_reminders_notice (notice_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- 6. Table: notifications
+-- In-app alert notifications for deadlines, events, and circular updates.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    notice_id INT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    notification_type VARCHAR(50) NOT NULL DEFAULT 'deadline',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_notifications_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_notifications_notice FOREIGN KEY (notice_id)
+        REFERENCES notices(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    INDEX idx_user_unread_notifications (user_id, is_read),
+    INDEX idx_notifications_notice (notice_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

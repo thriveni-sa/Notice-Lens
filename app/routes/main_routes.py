@@ -409,6 +409,7 @@ def serve_uploaded_file(filename: str):
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/admin/notices/create", methods=["POST"])
+@main_bp.route("/admin/notices/upload", methods=["POST"])
 @admin_required
 def create_notice_action():
     """
@@ -417,7 +418,7 @@ def create_notice_action():
     creates notice in DRAFT status and redirects to verification review.
     """
     admin = g.current_user
-    uploaded_file = request.files.get("notice_file")
+    uploaded_file = request.files.get("notice_file") or request.files.get("file")
 
     allowed_exts = current_app.config.get("ALLOWED_EXTENSIONS", {"pdf", "png", "jpg", "jpeg"})
     is_valid_file, file_err = validate_file_upload(uploaded_file, allowed_exts)
