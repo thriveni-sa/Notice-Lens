@@ -1,51 +1,61 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="NoticeLens – College Notice Intelligence Platform. Digitize, categorize, and extract actionable intelligence from campus circulars.">
+    <meta name="description"
+        content="NoticeLens – College Notice Intelligence Platform. Digitize, categorize, and extract actionable intelligence from campus circulars.">
     <title>{% block title %}NoticeLens – College Notice Intelligence Platform{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo.svg') }}">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
     {% block head %}{% endblock %}
 </head>
+
 <body>
     <header class="navbar">
         <div class="nav-container">
             <a href="{{ url_for('main.index') }}" class="brand">
                 <span class="brand-icon">
-                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens Logo" width="30" height="30">
+                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens Logo" width="30"
+                        height="30">
                 </span>
                 <span>Notice<span class="highlight">Lens</span></span>
                 <span class="badge badge-primary">Campus</span>
             </a>
 
             <nav class="nav-links">
-                <a href="{{ url_for('main.index') }}" class="nav-link {% if active_page == 'home' %}active{% endif %}">Home</a>
-                <a href="{{ url_for('main.student_dashboard') }}" class="nav-link {% if active_page == 'student_dashboard' %}active{% endif %}">Student Portal</a>
-                <a href="{{ url_for('main.admin_dashboard') }}" class="nav-link {% if active_page == 'admin_dashboard' %}active{% endif %}">Admin Dashboard</a>
+                <a href="{{ url_for('main.index') }}"
+                    class="nav-link {% if active_page == 'home' %}active{% endif %}">Home</a>
+                <a href="{{ url_for('main.student_dashboard') }}"
+                    class="nav-link {% if active_page == 'student_dashboard' %}active{% endif %}">Student Portal</a>
+                <a href="{{ url_for('main.admin_dashboard') }}"
+                    class="nav-link {% if active_page == 'admin_dashboard' %}active{% endif %}">Admin Dashboard</a>
             </nav>
 
             <div class="nav-actions">
-                {% if current_user_role == 'student' %}
-                    <div class="notification-bell" title="Upcoming Deadlines & Alerts">
-                        <span>🔔</span>
-                        <span class="notification-count">2</span>
-                    </div>
-                    <div class="user-pill">
-                        <span class="avatar-bubble">AS</span>
-                        <span>Alex Student (CS)</span>
-                    </div>
-                    <a href="{{ url_for('main.login_page') }}" class="btn btn-sm btn-secondary">Sign Out</a>
-                {% elif current_user_role == 'admin' %}
-                    <div class="user-pill">
-                        <span class="avatar-bubble" style="background:#e0e7ff;color:#3730a3;">AD</span>
-                        <span>Administrator</span>
-                    </div>
-                    <a href="{{ url_for('main.login_page') }}" class="btn btn-sm btn-secondary">Sign Out</a>
+                {% if current_user %}
+                    {% if current_user.is_admin %}
+                        <div class="user-pill">
+                            <span class="avatar-bubble" style="background:#e0e7ff;color:#3730a3;">AD</span>
+                            <span>{{ current_user.full_name }} (Admin)</span>
+                        </div>
+                    {% else %}
+                        <div class="notification-bell" title="Upcoming Deadlines & Alerts">
+                            <span>🔔</span>
+                            <span class="notification-count">2</span>
+                        </div>
+                        <div class="user-pill">
+                            <span class="avatar-bubble">{{ current_user.full_name[:2]|upper }}</span>
+                            <span>{{ current_user.full_name }} ({{ current_user.department or 'Student' }})</span>
+                        </div>
+                    {% endif %}
+                    <a href="{{ url_for('main.logout') }}" class="btn btn-sm btn-secondary">Sign Out</a>
                 {% else %}
                     <a href="{{ url_for('main.login_page') }}" class="btn btn-secondary btn-sm">Sign In</a>
                     <a href="{{ url_for('main.register_page') }}" class="btn btn-primary btn-sm">Register</a>
@@ -53,6 +63,23 @@
             </div>
         </div>
     </header>
+
+    <!-- Flash Notifications Container -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="container" style="padding-top: 1.5rem; padding-bottom: 0;">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">
+                        <span class="alert-icon">
+                            {% if category in ['danger', 'error'] %}⚠️{% elif category == 'success' %}✅{% elif category == 'warning' %}🔔{% else %}ℹ️{% endif %}
+                        </span>
+                        <span class="alert-message">{{ message }}</span>
+                        <button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Close notification">&times;</button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
 
     <main class="main-content">
         {% block content %}{% endblock %}
@@ -62,11 +89,13 @@
         <div class="footer-container">
             <div class="footer-col">
                 <div class="brand" style="margin-bottom: 0.85rem;">
-                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens" width="24" height="24">
+                    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens" width="24"
+                        height="24">
                     <span>Notice<span class="highlight">Lens</span></span>
                 </div>
                 <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.6; max-width: 320px;">
-                    Next-generation college notice intelligence platform transforming campus circulars into searchable, categorized, and deadline-tracked data.
+                    Next-generation college notice intelligence platform transforming campus circulars into searchable,
+                    categorized, and deadline-tracked data.
                 </p>
             </div>
 
@@ -83,10 +112,14 @@
             <div class="footer-col">
                 <h4>Notice Categories</h4>
                 <ul class="footer-links">
-                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Examinations">Examinations & Hall Tickets</a></li>
-                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Placements">Placements & Internships</a></li>
-                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Events">Technical & Cultural Events</a></li>
-                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Scholarships">Institutional Scholarships</a></li>
+                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Examinations">Examinations & Hall
+                            Tickets</a></li>
+                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Placements">Placements & Internships</a>
+                    </li>
+                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Events">Technical & Cultural Events</a>
+                    </li>
+                    <li><a href="{{ url_for('main.student_dashboard') }}?cat=Scholarships">Institutional
+                            Scholarships</a></li>
                 </ul>
             </div>
 
@@ -110,4 +143,5 @@
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
+
 </html>

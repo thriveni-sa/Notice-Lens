@@ -33,6 +33,13 @@ class Config:
     # SQLAlchemy Configuration
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    # Session & Security Settings
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False").lower() in ("true", "1", "yes")
+    PERMANENT_SESSION_LIFETIME = int(os.getenv("SESSION_LIFETIME_SECONDS", 86400 * 7))  # 7 days
+    CSRF_ENABLED = os.getenv("CSRF_ENABLED", "True").lower() in ("true", "1", "yes")
+
     @classmethod
     def get_database_uri(cls) -> str:
         """Construct the database URI for MySQL or fallback to SQLite."""
@@ -65,6 +72,7 @@ class TestingConfig(Config):
     DEBUG = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
+    CSRF_ENABLED = False
 
 
 class ProductionConfig(Config):

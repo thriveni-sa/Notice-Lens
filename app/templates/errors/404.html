@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}404 Not Found – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container-narrow" style="text-align: center; padding: 4rem 1.5rem;">
+    <div class="card" style="max-width: 540px; margin: 0 auto; padding: 3rem 2rem;">
+        <div style="font-size: 3.5rem; margin-bottom: 1rem;">🔍</div>
+        <span class="badge badge-warning" style="margin-bottom: 0.75rem; font-size: 0.85rem;">HTTP 404 Not Found</span>
+        <h1 style="font-size: 1.85rem; font-weight: 800; color: var(--navy-900); margin-bottom: 0.75rem;">
+            Notice or Resource Not Found
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.95rem; line-height: 1.6; margin-bottom: 2rem;">
+            The circular or page you are requesting could not be located. It may have been archived or moved.
+        </p>
+
+        <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary">
+                <span>🏠</span> Home Page
+            </a>
+            <a href="{{ url_for('main.student_dashboard') }}" class="btn btn-secondary">
+                <span>📋</span> Browse Notices
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

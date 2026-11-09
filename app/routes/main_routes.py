@@ -1,41 +1,38 @@
 """
 NoticeLens Main and Frontend Route Handlers.
-Renders all SaaS pages: Landing, Login, Register, Student Dashboard,
-Admin Dashboard, Notice Details, and API endpoints.
+Implements complete authentication, role-based redirection, protected dashboards,
+and CRUD operations with robust input validation and error feedback.
 """
 from datetime import datetime, timezone, timedelta
-from typing import Optional
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify, current_app, flash
+from urllib.parse import urlparse
+from flask import (
+    Blueprint, render_template, request, redirect, url_for,
+    jsonify, current_app, flash, session, g, abort
+)
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
 from app.models import User, Category, Notice, SavedNotice, ReminderSetting
 from app.services import data_access
+from app.utils.security import login_required, admin_required
+from app.utils.validators import (
+    validate_registration_data,
+    validate_login_data
+)
 
 main_bp = Blueprint("main", __name__)
 
 
-# ---------------------------------------------------------------------------
-# Helper Utility: Get Mock / Active Session User
-# ---------------------------------------------------------------------------
-
-def get_demo_student() -> Optional[User]:
-    """Retrieve or fallback to the baseline student user."""
-    student = User.query.filter_by(role=User.ROLE_STUDENT).first()
-    if not student:
-        student = User.query.first()
-    return student
-
-
-def get_demo_admin() -> Optional[User]:
-    """Retrieve or fallback to the baseline administrator user."""
-    admin = User.query.filter_by(role=User.ROLE_ADMIN).first()
-    if not admin:
-        admin = User.query.first()
-    return admin
+def is_safe_redirect_url(target: str) -> bool:
+    """Ensure redirect target is a safe relative URL to prevent open-redirect vulnerabilities."""
+    if not target:
+        return False
+    ref_url = urlparse(request.host_url)
+    test_url = urlparse(target)
+    return test_url.scheme in ("", "http", "https") and (not test_url.netloc or test_url.netloc == ref_url.netloc)
 
 
 # ---------------------------------------------------------------------------
-# Public & Authentication Pages
+# Public & Landing Route
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/")
@@ -51,79 +48,153 @@ def index():
     )
 
 
+# ---------------------------------------------------------------------------
+# Authentication Routes (Login, Register, Logout)
+# ---------------------------------------------------------------------------
+
 @main_bp.route("/login", methods=["GET"])
 def login_page():
-    """Render the login page."""
-    return render_template("login.html", active_page="login")
+    """Render login page or redirect if user is already authenticated."""
+    if getattr(g, "current_user", None):
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+
+    next_url = request.args.get("next", "")
+    return render_template("login.html", active_page="login", next_url=next_url)
 
 
 @main_bp.route("/login", methods=["POST"])
 def handle_login():
-    """Process login form submission with smart role routing."""
-    email = request.form.get("email", "").strip().lower()
-    password = request.form.get("password", "")
+    """Authenticate student or administrator credentials and establish secure session."""
+    is_valid, err_msg, cleaned = validate_login_data(request.form)
+    if not is_valid:
+        flash(err_msg, "danger")
+        return render_template("login.html", active_page="login"), 400
+
+    email = cleaned["email"]
+    password = cleaned["password"]
 
     user = User.query.filter_by(email=email).first()
-    if user and user.check_password(password):
-        if user.is_admin:
-            return redirect(url_for("main.admin_dashboard"))
-        return redirect(url_for("main.student_dashboard"))
+    if not user or not user.check_password(password):
+        flash("Invalid email address or password. Please verify your credentials.", "danger")
+        return render_template("login.html", active_page="login"), 401
 
-    # Demo fallback route if user entered demo emails
-    if "admin" in email:
+    # Establish authenticated session
+    session.clear()
+    session["user_id"] = user.id
+    session["user_role"] = user.role
+    session["user_name"] = user.full_name
+    session["user_email"] = user.email
+
+    # Remember me option
+    if request.form.get("remember_me"):
+        session.permanent = True
+
+    flash(f"Welcome back, {user.full_name}!", "success")
+
+    # Handle safe redirection
+    next_url = request.args.get("next") or request.form.get("next")
+    if next_url and is_safe_redirect_url(next_url):
+        # Prevent students from being redirected into admin areas
+        if not user.is_admin and next_url.startswith("/admin"):
+            return redirect(url_for("main.student_dashboard"))
+        return redirect(next_url)
+
+    # Role-based dashboard redirection
+    if user.is_admin:
         return redirect(url_for("main.admin_dashboard"))
     return redirect(url_for("main.student_dashboard"))
 
 
 @main_bp.route("/register", methods=["GET"])
 def register_page():
-    """Render the student registration page."""
+    """Render student registration form or redirect if already authenticated."""
+    if getattr(g, "current_user", None):
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+
     return render_template("register.html", active_page="register")
 
 
 @main_bp.route("/register", methods=["POST"])
 def handle_register():
-    """Handle new student account registration."""
-    full_name = request.form.get("full_name", "").strip()
-    email = request.form.get("email", "").strip().lower()
-    password = request.form.get("password", "")
-    department = request.form.get("department", "")
-    academic_year = request.form.get("academic_year", "")
+    """Process student registration with backend validation and duplicate prevention."""
+    is_valid, err_msg, cleaned = validate_registration_data(request.form)
+    if not is_valid:
+        flash(err_msg, "danger")
+        return render_template("register.html", active_page="register"), 400
+
+    # Check for duplicate email registration
+    existing_user = User.query.filter_by(email=cleaned["email"]).first()
+    if existing_user:
+        flash("An account with this email address already exists. Please sign in or use another email.", "danger")
+        return render_template("register.html", active_page="register"), 409
 
     try:
-        data_access.create_user(
-            full_name=full_name,
-            email=email,
-            password=password,
+        new_student = User(
+            full_name=cleaned["full_name"],
+            email=cleaned["email"],
+            password=cleaned["password"],
             role=User.ROLE_STUDENT,
-            department=department,
-            academic_year=academic_year
+            department=cleaned["department"],
+            academic_year=cleaned["academic_year"]
         )
-    except Exception:
-        # If user exists, continue gracefully to dashboard
-        pass
+        db.session.add(new_student)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.error("Registration error: %s", exc)
+        flash("A database error occurred during registration. Please try again.", "danger")
+        return render_template("register.html", active_page="register"), 500
 
+    # Auto-login the newly registered student
+    session.clear()
+    session["user_id"] = new_student.id
+    session["user_role"] = new_student.role
+    session["user_name"] = new_student.full_name
+    session["user_email"] = new_student.email
+
+    flash("Account registered successfully! Welcome to NoticeLens.", "success")
     return redirect(url_for("main.student_dashboard"))
 
 
+@main_bp.route("/logout")
+def logout():
+    """Clear active user session and redirect to login page."""
+    session.clear()
+    flash("You have been successfully logged out.", "info")
+    return redirect(url_for("main.login_page"))
+
+
 # ---------------------------------------------------------------------------
-# Dashboards
+# Role-Based Dashboards (Protected Routes)
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/dashboard")
+def dashboard_router():
+    """Intelligent dashboard router: directs authenticated user to their role view."""
+    if not getattr(g, "current_user", None):
+        flash("Please log in to access your dashboard.", "warning")
+        return redirect(url_for("main.login_page", next=request.path))
+
+    if g.current_user.is_admin:
+        return redirect(url_for("main.admin_dashboard"))
+    return redirect(url_for("main.student_dashboard"))
+
+
 @main_bp.route("/student/dashboard")
+@login_required
 def student_dashboard():
-    """Render the Student Intelligence Portal."""
-    student = get_demo_student()
+    """Render the Student Intelligence Portal (Protected for authenticated users)."""
+    student = g.current_user
     categories = Category.query.order_by(Category.category_name.asc()).all()
     notices = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).order_by(Notice.created_at.desc()).all()
 
     # Retrieve student's saved bookmarks
-    saved_records = []
-    saved_notice_ids = set()
-    if student:
-        saved_records = SavedNotice.query.filter_by(user_id=student.id).order_by(SavedNotice.saved_at.desc()).all()
-        saved_notice_ids = {s.notice_id for s in saved_records}
+    saved_records = SavedNotice.query.filter_by(user_id=student.id).order_by(SavedNotice.saved_at.desc()).all()
+    saved_notice_ids = {s.notice_id for s in saved_records}
 
     # Calculate statistics
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -153,9 +224,10 @@ def student_dashboard():
 
 
 @main_bp.route("/admin/dashboard")
+@admin_required
 def admin_dashboard():
-    """Render the Administrative Command Center."""
-    admin = get_demo_admin()
+    """Render the Administrative Command Center (Protected exclusively for administrators)."""
+    admin = g.current_user
     notices = Notice.query.order_by(Notice.created_at.desc()).all()
     categories = Category.query.order_by(Category.category_name.asc()).all()
 
@@ -188,7 +260,7 @@ def notice_details(notice_id: int):
     """Render comprehensive notice intelligence details."""
     notice = db.session.get(Notice, notice_id)
     if not notice:
-        return render_template("index.html", error="Notice not found"), 404
+        abort(404)
 
     # Related notices in same category
     related_notices = []
@@ -199,11 +271,11 @@ def notice_details(notice_id: int):
             Notice.status == Notice.STATUS_PUBLISHED
         ).limit(4).all()
 
-    # Check bookmark state for student
-    student = get_demo_student()
+    # Check bookmark state for current authenticated user
     is_saved = False
-    if student:
-        is_saved = SavedNotice.query.filter_by(user_id=student.id, notice_id=notice.id).first() is not None
+    current_user = getattr(g, "current_user", None)
+    if current_user:
+        is_saved = SavedNotice.query.filter_by(user_id=current_user.id, notice_id=notice.id).first() is not None
 
     return render_template(
         "notice_details.html",
@@ -215,14 +287,19 @@ def notice_details(notice_id: int):
 
 
 # ---------------------------------------------------------------------------
-# Form Actions (Upload notice & Reminder alert)
+# Protected Form Actions
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/admin/notices/create", methods=["POST"])
+@admin_required
 def create_notice_action():
-    """Handle administrative notice publication from modal."""
-    admin = get_demo_admin()
+    """Handle administrative notice publication from modal (Admin Only)."""
+    admin = g.current_user
     title = request.form.get("title", "").strip()
+    if not title:
+        flash("Notice title is required.", "danger")
+        return redirect(url_for("main.admin_dashboard"))
+
     category_id = request.form.get("category_id", type=int)
     department = request.form.get("department", "").strip()
     venue = request.form.get("venue", "").strip()
@@ -251,23 +328,25 @@ def create_notice_action():
         department=department,
         category_id=category_id,
         status=Notice.STATUS_PUBLISHED,
-        uploaded_by=admin.id if admin else None
+        uploaded_by=admin.id
     )
 
     db.session.add(notice)
     db.session.commit()
+    flash(f"Notice '{title}' published successfully.", "success")
 
     return redirect(url_for("main.admin_dashboard"))
 
 
 @main_bp.route("/notices/<int:notice_id>/reminder", methods=["POST"])
+@login_required
 def create_reminder_action(notice_id: int):
-    """Handle student reminder alert submission."""
-    student = get_demo_student()
+    """Handle student reminder alert submission (Authenticated Users)."""
+    student = g.current_user
     reminder_type = request.form.get("reminder_type", "email")
     reminder_date_str = request.form.get("reminder_date")
 
-    if student and reminder_date_str:
+    if reminder_date_str:
         try:
             reminder_date = datetime.fromisoformat(reminder_date_str)
             data_access.set_reminder(
@@ -276,8 +355,9 @@ def create_reminder_action(notice_id: int):
                 reminder_date=reminder_date,
                 reminder_type=reminder_type
             )
-        except Exception:
-            pass
+            flash("Reminder alert configured successfully.", "success")
+        except Exception as exc:
+            flash("Invalid date format for reminder alert.", "danger")
 
     return redirect(url_for("main.notice_details", notice_id=notice_id))
 
@@ -287,19 +367,18 @@ def create_reminder_action(notice_id: int):
 # ---------------------------------------------------------------------------
 
 @main_bp.route("/api/notices/<int:notice_id>/toggle-save", methods=["POST"])
+@login_required
 def toggle_save_notice(notice_id: int):
-    """Toggle bookmark on a notice for the student account."""
-    student = get_demo_student()
-    if not student:
-        return jsonify({"success": False, "error": "No student user available"}), 400
+    """Toggle bookmark on a notice for the authenticated user."""
+    user = g.current_user
 
-    existing = SavedNotice.query.filter_by(user_id=student.id, notice_id=notice_id).first()
+    existing = SavedNotice.query.filter_by(user_id=user.id, notice_id=notice_id).first()
     if existing:
         db.session.delete(existing)
         db.session.commit()
         return jsonify({"success": True, "saved": False})
     else:
-        new_save = SavedNotice(user_id=student.id, notice_id=notice_id)
+        new_save = SavedNotice(user_id=user.id, notice_id=notice_id)
         db.session.add(new_save)
         db.session.commit()
         return jsonify({"success": True, "saved": True})
@@ -312,7 +391,7 @@ def health_check():
         "status": "healthy",
         "service": "NoticeLens Intelligence Platform",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "phase": "Phase 3 - Frontend SaaS Complete"
+        "phase": "Phase 4 - Authentication & Access Control Complete"
     }), 200
 
 

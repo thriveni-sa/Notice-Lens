@@ -244,6 +244,7 @@
         </div>
         <div class="modal-body">
             <form action="{{ url_for('main.create_reminder_action', notice_id=notice.id) }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Alert Channel</label>
                     <select name="reminder_type" class="form-control">
@@ -267,3 +268,4 @@
     </div>
 </div>
 {% endblock %}
+

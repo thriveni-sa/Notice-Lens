@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}403 Forbidden – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container-narrow" style="text-align: center; padding: 4rem 1.5rem;">
+    <div class="card" style="max-width: 540px; margin: 0 auto; padding: 3rem 2rem; border-top: 4px solid var(--danger);">
+        <div style="font-size: 3.5rem; margin-bottom: 1rem;">🛡️</div>
+        <span class="badge badge-danger" style="margin-bottom: 0.75rem; font-size: 0.85rem;">HTTP 403 Forbidden</span>
+        <h1 style="font-size: 1.85rem; font-weight: 800; color: var(--navy-900); margin-bottom: 0.75rem;">
+            Access Denied
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.95rem; line-height: 1.6; margin-bottom: 2rem;">
+            You do not have permission to access administrative command functions. 
+            Students cannot access admin operations by manually entering URLs.
+        </p>
+
+        <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{{ url_for('main.student_dashboard') }}" class="btn btn-primary">
+                <span>🎓</span> Return to Student Portal
+            </a>
+            <a href="{{ url_for('main.logout') }}" class="btn btn-secondary">
+                <span>🚪</span> Sign Out & Switch Account
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -125,6 +125,10 @@ class FrontendPagesTestCase(unittest.TestCase):
 
     def test_page_4_student_dashboard(self):
         """Verify Page 4: Student Dashboard renders welcome, metrics, notices, and search."""
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = self.student.id
+            sess["user_role"] = self.student.role
+
         response = self.client.get("/student/dashboard")
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
@@ -138,6 +142,10 @@ class FrontendPagesTestCase(unittest.TestCase):
 
     def test_page_5_admin_dashboard(self):
         """Verify Page 5: Admin Dashboard renders metric cards, table, and upload button."""
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = self.admin.id
+            sess["user_role"] = self.admin.role
+
         response = self.client.get("/admin/dashboard")
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
@@ -164,6 +172,10 @@ class FrontendPagesTestCase(unittest.TestCase):
 
     def test_bookmark_toggle_api(self):
         """Verify interactive bookmark toggle API works asynchronously."""
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = self.student.id
+            sess["user_role"] = self.student.role
+
         # First save
         resp1 = self.client.post(f"/api/notices/{self.notice.id}/toggle-save")
         self.assertEqual(resp1.status_code, 200)

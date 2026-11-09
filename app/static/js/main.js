@@ -25,7 +25,7 @@ function showToast(message, type = "info") {
 
     const toast = document.createElement("div");
     toast.className = `toast toast-${type}`;
-    
+
     let icon = "ℹ️";
     if (type === "success") icon = "✅";
     if (type === "warning") icon = "⚠️";
@@ -144,10 +144,16 @@ function initSaveNoticeButtons() {
                 showToast("Notice bookmarked to your saved collection!", "success");
             }
 
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
             try {
                 const response = await fetch(`/api/notices/${noticeId}/toggle-save`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" }
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    }
                 });
                 if (!response.ok) {
                     throw new Error("Failed to update bookmark status");

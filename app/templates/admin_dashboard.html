@@ -167,6 +167,7 @@
         </div>
         <div class="modal-body">
             <form action="{{ url_for('main.create_notice_action') }}" method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Notice Title</label>
                     <input type="text" name="title" class="form-control" placeholder="e.g. End Semester Practical Examination Timetable" required>
@@ -228,3 +229,4 @@
     </div>
 </div>
 {% endblock %}
+

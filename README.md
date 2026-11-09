@@ -8,6 +8,8 @@ NoticeLens is a web-based intelligence platform designed to ingest, digitize, an
 
 - ✅ **Phase 1: Project Initialization** (Modular Flask factory, Vanilla JS frontend, decoupled OCR service, logging).
 - ✅ **Phase 2: Database & Backend Architecture** (MySQL relational schema, SQLAlchemy models, secure hashing, duplicate prevention, student/admin access controls, test suite).
+- ✅ **Phase 3: Modern SaaS Frontend Development** (6 responsive pages: Landing, Login, Register, Student Dashboard, Admin Command Center, Notice Details).
+- ✅ **Phase 4: Authentication & Role-Based Access Control** (Student registration, Admin/Student login, PBKDF2 password hashing, session management, logout, `@login_required` & `@admin_required` route guards, CSRF synchronizer tokens, input validation, flash alerts, 403 Forbidden pages).
 
 ---
 
@@ -26,12 +28,14 @@ Notice/
 ├── README.md                 # Complete documentation and setup guide
 ├── uploads/                  # Notice document and image upload staging folder
 │   └── .gitkeep
-├── tests/                    # Automated unit and integration test suite
+├── tests/                    # Automated unit and integration test suite (38 Tests)
 │   ├── __init__.py
 │   ├── test_app.py           # Web routes, API endpoints, and static assets test cases
-│   └── test_database.py      # Database models, CRUD, duplicate prevention & role permissions
+│   ├── test_database.py      # Database models, CRUD, duplicate prevention & role permissions
+│   ├── test_pages.py         # SaaS frontend pages and component test cases
+│   └── test_auth.py          # Complete authentication, CSRF, session & access control test cases
 └── app/                      # Application core package (Application Factory Pattern)
-    ├── __init__.py           # Flask app factory (create_app), extensions, and centralized error handlers
+    ├── __init__.py           # Flask app factory, session loading, CSRF hook, error handlers
     ├── models/               # SQLAlchemy ORM relational models
     │   ├── __init__.py       # Exports: User, Category, Notice, SavedNotice, ReminderSetting
     │   ├── user.py           # User model with role checks & PBKDF2:SHA256 password hashing
@@ -41,158 +45,80 @@ Notice/
     │   └── reminder.py       # Deadline & event reminder alert configurations
     ├── routes/               # Modular Blueprint routing layer
     │   ├── __init__.py
-    │   └── main_routes.py    # Route handlers: '/', '/api/health', '/api/status', '/api/categories', '/api/notices'
+    │   └── main_routes.py    # Route handlers with authentication and authorization guards
     ├── services/             # Decoupled business and processing services
     │   ├── __init__.py
     │   ├── ocr_service.py    # Isolated OCR extraction and validation service
     │   └── data_access.py    # Reusable data access layer (DAL) with transaction safety
     ├── static/               # Client-side static assets
     │   ├── css/
-    │   │   └── style.css     # Modern responsive design system
+    │   │   └── style.css     # Unified CSS3 design system (with alerts, cards, forms)
     │   ├── js/
-    │   │   └── main.js       # Asynchronous Vanilla JS API verification client
+    │   │   └── main.js       # Asynchronous Vanilla JS: live search, bookmarking, modals, CSRF
     │   └── images/
     │       ├── .gitkeep
     │       └── logo.svg      # NoticeLens vector logo and favicon
     ├── templates/            # Jinja2 layout and views
-    │   ├── base.html         # Master layout template
-    │   └── index.html        # Landing page with interactive API verification console
+    │   ├── base.html         # Master layout (Navbar with auth states, flash alerts, CSRF meta)
+    │   ├── index.html        # Page 1: SaaS Landing Page
+    │   ├── login.html        # Page 2: Login Page with demo credentials autofill & CSRF
+    │   ├── register.html     # Page 3: Student Registration with backend validation
+    │   ├── student_dashboard.html # Page 4: Student Intelligence Portal (Protected)
+    │   ├── admin_dashboard.html   # Page 5: Admin Command Center (Admin Only)
+    │   ├── notice_details.html    # Page 6: Circular Details & Document Canvas
+    │   └── errors/           # Custom error pages
+    │       ├── 403.html      # 403 Forbidden - Access Denied page
+    │       └── 404.html      # 404 Not Found page
     └── utils/                # Helper utilities
         ├── __init__.py       # Filename sanitization & extension checking
-        └── security.py       # Password hashing and role-based authorization guards
+        ├── security.py       # Hashing, CSRF tokens, @login_required & @admin_required guards
+        └── validators.py     # Backend email, password, and form data validators
 ```
 
 ---
 
-## 🗄️ Relational Database Schema (`noticelens_db`)
+## 🔒 Security & Role-Based Access Control (Phase 4)
 
-The database architecture is designed with strict relational integrity, indexed query performance, and cascading constraints.
+### 1. Password Security
+- Passwords are **never stored in plaintext**.
+- Salted and hashed using `werkzeug.security.generate_password_hash` with `pbkdf2:sha256` (minimum 6 characters enforced).
+- Verified via `werkzeug.security.check_password_hash`.
 
-### 1. `users`
-| Column | Type | Constraints / Attributes |
-|---|---|---|
-| `id` | `INT` | Primary Key, Auto Increment |
-| `full_name` | `VARCHAR(120)` | `NOT NULL` |
-| `email` | `VARCHAR(150)` | `NOT NULL`, `UNIQUE`, Indexed |
-| `password_hash` | `VARCHAR(255)` | `NOT NULL` (PBKDF2:SHA256 hashed, never plaintext) |
-| `role` | `ENUM('admin', 'student')` | `NOT NULL`, Default `'student'`, Indexed |
-| `department` | `VARCHAR(100)` | Nullable, Indexed |
-| `academic_year` | `VARCHAR(50)` | Nullable |
-| `created_at` | `DATETIME` | `NOT NULL`, Default `CURRENT_TIMESTAMP` |
+### 2. Session Management & User Context
+- Flask secure signed cookie sessions with `HttpOnly=True`, `SameSite=Lax`.
+- Active user loaded into `flask.g.current_user` before each request.
+- Injected globally into all Jinja templates via `@app.context_processor`.
 
-### 2. `categories`
-| Column | Type | Constraints / Attributes |
-|---|---|---|
-| `id` | `INT` | Primary Key, Auto Increment |
-| `category_name` | `VARCHAR(100)` | `NOT NULL`, `UNIQUE`, Indexed |
-| `description` | `TEXT` | Nullable |
+### 3. Role-Based Route Guards
+- **`@login_required`**:
+  - Restricts routes like `/student/dashboard`, `/notices/<id>/reminder`, and `/api/notices/<id>/toggle-save`.
+  - Unauthenticated requests are redirected to `/login` with an informational flash notice (preserving the `next` redirect target).
+- **`@admin_required`**:
+  - Restricts administrative routes like `/admin/dashboard` and `/admin/notices/create`.
+  - Unauthenticated users are redirected to `/login`.
+  - Authenticated students attempting to access administrative URLs directly are blocked with **HTTP 403 Forbidden** and a custom branded access-denied page.
 
-### 3. `notices`
-| Column | Type | Constraints / Attributes |
-|---|---|---|
-| `id` | `INT` | Primary Key, Auto Increment |
-| `title` | `VARCHAR(255)` | `NOT NULL`, Indexed |
-| `description` | `TEXT` | Nullable |
-| `original_filename`| `VARCHAR(255)` | Nullable |
-| `stored_filename`  | `VARCHAR(255)` | Nullable |
-| `file_type`        | `VARCHAR(50)`  | Nullable |
-| `extracted_text`   | `LONGTEXT`     | Nullable (OCR extracted full-text content) |
-| `event_date`       | `DATETIME`     | Nullable, Indexed |
-| `deadline`         | `DATETIME`     | Nullable, Indexed |
-| `venue`            | `VARCHAR(255)` | Nullable |
-| `department`       | `VARCHAR(100)` | Nullable, Indexed |
-| `eligibility`      | `VARCHAR(255)` | Nullable |
-| `category_id`      | `INT`          | `FOREIGN KEY -> categories.id` (`ON DELETE SET NULL`) |
-| `status`           | `ENUM('draft', 'published', 'archived')` | `NOT NULL`, Default `'published'`, Indexed |
-| `uploaded_by`      | `INT`          | `FOREIGN KEY -> users.id` (`ON DELETE SET NULL`) |
-| `created_at`       | `DATETIME`     | `NOT NULL`, Default `CURRENT_TIMESTAMP`, Indexed |
-| `updated_at`       | `DATETIME`     | `NOT NULL`, Default `CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` |
+### 4. CSRF Protection
+- Implemented using OWASP-compliant cryptographically strong synchronizer tokens (`secrets.token_hex(32)`).
+- Automatically generated and stored in session (`_csrf_token`).
+- Injected into all HTML forms (`<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`) and header `X-CSRFToken` for AJAX requests.
+- Validated on all state-changing requests (`POST`, `PUT`, `DELETE`, `PATCH`).
 
-### 4. `saved_notices` (Student Bookmarks)
-| Column | Type | Constraints / Attributes |
-|---|---|---|
-| `id` | `INT` | Primary Key, Auto Increment |
-| `user_id` | `INT` | `FOREIGN KEY -> users.id` (`ON DELETE CASCADE`) |
-| `notice_id` | `INT` | `FOREIGN KEY -> notices.id` (`ON DELETE CASCADE`) |
-| `saved_at` | `DATETIME` | `NOT NULL`, Default `CURRENT_TIMESTAMP` |
-| **Constraint** | `UNIQUE(user_id, notice_id)` | **Guarantees no duplicate bookmarks per user** |
+### 5. Backend Input Validation
+- Dedicated validator module (`app/utils/validators.py`) sanitizes and validates all incoming data:
+  - RFC 5322 email syntax validation.
+  - Password length constraints (6–128 characters).
+  - Name, department, and academic year length and presence validation.
+  - Safe error messages avoiding sensitive account enumeration.
 
-### 5. `reminder_settings`
-| Column | Type | Constraints / Attributes |
-|---|---|---|
-| `id` | `INT` | Primary Key, Auto Increment |
-| `user_id` | `INT` | `FOREIGN KEY -> users.id` (`ON DELETE CASCADE`) |
-| `notice_id` | `INT` | `FOREIGN KEY -> notices.id` (`ON DELETE CASCADE`) |
-| `reminder_date` | `DATETIME` | `NOT NULL`, Indexed with `user_id` |
-| `reminder_type` | `VARCHAR(50)` | Default `'email'` |
-| `is_enabled` | `BOOLEAN` | `NOT NULL`, Default `TRUE` |
+### 6. Notifications & Feedback
+- Responsive, dismissible flash notifications (`success`, `danger`, `warning`, `info`) styled in `style.css` and displayed seamlessly on all pages.
 
 ---
 
-## 🔒 Security & Role Enforcement
+## 🧪 Automated Testing Suite (38 Tests)
 
-1. **Password Protection**: Passwords are never stored in plaintext. They are salted and hashed using PBKDF2 with SHA-256 (`generate_password_hash` / `check_password_hash`).
-2. **Access Control**:
-   - `User.is_admin` vs `User.is_student`.
-   - `assert_can_modify_notice(user, notice)` ensures students cannot edit, publish, or archive notices.
-   - `@admin_required` decorator guards sensitive routes.
-3. **Duplicate Prevention**: `uq_user_notice_save` unique constraint prevents duplicate notice bookmarks at both database and service layers.
-4. **Resilient Error Handling**: Centralized Flask error handlers handle `IntegrityError` (409 Conflict), `OperationalError` (503 Service Unavailable), and `SQLAlchemyError` (500 Internal Error) with automatic session rollbacks.
-
----
-
-## 🚀 Setup & Database Initialization
-
-### 1. Configure Environment Variables (`.env`)
-```ini
-FLASK_APP=run.py
-FLASK_ENV=development
-FLASK_DEBUG=1
-SECRET_KEY=dev-secret-key-noticelens-change-in-production
-
-# Server Configuration
-PORT=5000
-HOST=127.0.0.1
-
-# MySQL Configuration
-DB_HOST=localhost
-DB_PORT=3306
-DB_NAME=noticelens_db
-DB_USER=root
-DB_PASSWORD=your_mysql_password_here
-
-# Dev Fallback (enables local testing if MySQL service is not currently running)
-USE_SQLITE_DEV_FALLBACK=True
-```
-
-### 2. Initialize Database and Seed Baseline Data
-Run the automated initialization script:
-```powershell
-python init_db.py
-```
-Or via the Flask CLI:
-```powershell
-flask --app run.py init-db
-```
-
-This will:
-- Verify or create the database `noticelens_db` (using `utf8mb4_unicode_ci`).
-- Create all 5 tables, primary keys, foreign keys, cascade rules, and indexes.
-- Seed default academic categories (`Examinations`, `Placements & Internships`, `Admissions`, `Events & Workshops`, `Scholarships`, `General Notices`).
-- Seed baseline administrator (`admin@college.edu`) and student (`student@college.edu`) accounts with secure password hashes.
-- Seed a welcome notice for instant verification.
-
-### 3. Direct MySQL DDL Script
-You can also import `schema.sql` directly into MySQL / phpMyAdmin / MySQL Workbench:
-```bash
-mysql -u root -p < schema.sql
-```
-
----
-
-## 🧪 Automated Testing
-
-NoticeLens contains 17 automated tests verifying routing, static assets, database models, CRUD operations, duplicate prevention, and authorization rules:
+The test suite now encompasses 38 automated test cases covering routing, database models, CRUD operations, frontend rendering, and security:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
@@ -201,36 +127,44 @@ NoticeLens contains 17 automated tests verifying routing, static assets, databas
 **Results:**
 ```text
 ----------------------------------------------------------------------
-Ran 17 tests in 12.882s
+Ran 38 tests in 26.546s
 
 OK
 ```
-- `test_homepage_loads` — Verifies landing page rendering.
-- `test_health_api` — Verifies `/api/health`.
-- `test_system_status_api` — Verifies `/api/status` with table counts.
-- `test_categories_and_notices_api` — Verifies `/api/categories` and `/api/notices`.
-- `test_ocr_service_isolation` — Verifies decoupled OCR interface.
-- `test_static_assets` — Verifies CSS, JS, and SVG assets.
-- `test_password_hashing_security` — Confirms no plaintext passwords and valid hashes.
-- `test_user_unique_email_constraint` — Confirms duplicate emails are rejected.
-- `test_role_attributes` — Confirms admin and student roles.
-- `test_students_cannot_modify_admin_records` — Confirms students cannot edit notices.
-- `test_category_creation_and_uniqueness` — Confirms category constraints.
-- `test_notice_crud_operations` — Confirms notice creation, updates, and relations.
-- `test_saved_notices_duplicate_prevention` — Confirms duplicate bookmarks are blocked.
-- `test_data_access_save_notice_handles_duplicate` — Confirms DAL duplicate handling.
-- `test_reminder_settings_configuration` — Confirms reminder creation.
-- `test_cascade_delete_notice` — Confirms cascading deletions on bookmarks and reminders.
-- `test_data_access_create_notice_authorization` — Confirms DAL role enforcement.
+
+#### Test Suite Breakdown:
+- **`tests/test_auth.py` (13 Security & Auth Tests)**:
+  - `test_valid_student_registration`: Validates student creation, PBKDF2 hashing, and redirect.
+  - `test_duplicate_email_registration_rejected`: Rejects duplicate email with 409/400 and error flash.
+  - `test_invalid_registration_data_validation`: Validates short passwords and bad email syntax rejection.
+  - `test_valid_student_login_and_session`: Confirms student session establishment and redirection.
+  - `test_valid_admin_login_and_session`: Confirms admin session establishment and redirection.
+  - `test_invalid_login_wrong_password`: Confirms 401 rejection on bad password.
+  - `test_invalid_login_nonexistent_email`: Confirms 401 rejection without credential leakage.
+  - `test_logout_functionality`: Confirms session invalidation and redirect.
+  - `test_unauthenticated_user_access_blocked`: Confirms unauthenticated access is redirected to login.
+  - `test_student_cannot_access_admin_dashboard`: Enforces 403 Forbidden when student enters admin URL.
+  - `test_student_cannot_execute_admin_create_notice`: Enforces 403 Forbidden on unauthorized admin POST actions.
+  - `test_admin_can_access_admin_dashboard`: Confirms admin access to command center.
+  - `test_csrf_token_validation_when_enabled`: Validates CSRF token rejection and acceptance.
+- **`tests/test_database.py` (11 Relational & Security Tests)**
+- **`tests/test_pages.py` (8 Frontend Pages Tests)**
+- **`tests/test_app.py` (6 API & Static Asset Tests)**
 
 ---
 
-## 🏃 Starting the Application
+## 🏃 Running & Testing Authentication in the Browser
 
-```powershell
-python run.py
-```
-Open your browser and navigate to:
-```
-http://127.0.0.1:5000/
-```
+1. Start the Flask server:
+   ```powershell
+   python run.py
+   ```
+2. Navigate to `http://127.0.0.1:5000/login`:
+   - Click **"Student Account"** (`student@college.edu` / `StudentPassword123!`) to sign in and view the Student Portal.
+   - Or click **"Admin Account"** (`admin@college.edu` / `AdminPassword123!`) to sign in and view the Admin Command Center.
+3. Test URL Security:
+   - While signed in as a student, type `http://127.0.0.1:5000/admin/dashboard` in the address bar.
+   - Observe the **403 Forbidden Access Denied** screen preventing unauthorized access.
+4. Test Registration:
+   - Go to `http://127.0.0.1:5000/register` and register a new student account.
+   - Observe automatic validation, duplicate check, and instant login into the student stream.
