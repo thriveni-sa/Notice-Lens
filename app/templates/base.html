@@ -49,7 +49,7 @@
                         <div style="position: relative;">
                             <div class="notification-bell" id="notificationBellBtn" title="In-App Deadlines & Alerts" style="cursor: pointer; position: relative;">
                                 <span>🔔</span>
-                                <span class="notification-count" id="notificationCountBadge" style="{% if current_user.unread_notification_count == 0 %}display: none;{% endif %}">
+                                <span class="notification-count" id="notificationCountBadge"{% if current_user.unread_notification_count == 0 %} style="display: none;"{% endif %}>
                                     {{ current_user.unread_notification_count }}
                                 </span>
                             </div>

@@ -98,3 +98,4 @@ def generate_ics_calendar(notice: Notice) -> str:
     )
 
     return ics_content
+

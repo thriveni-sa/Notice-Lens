@@ -87,7 +87,7 @@
             <div class="grid-3" style="gap: 1.25rem;">
                 {% for item in upcoming_deadlines_data %}
                     {% set n = item.notice %}
-                    <div style="background: #ffffff; border: 1px solid {% if item.urgency == 'critical' %}#fca5a5{% elif item.urgency == 'urgent' %}#fed7aa{% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow-sm); transition: transform 0.2s;" onmouseover="this.style.boxShadow='var(--shadow-md)'" onmouseout="this.style.boxShadow='var(--shadow-sm)'">
+                    <div class="deadline-card{% if item.urgency == 'critical' %} border-critical{% elif item.urgency == 'urgent' %} border-urgent{% endif %}">
                         <div>
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; gap: 0.5rem; flex-wrap: wrap;">
                                 <span class="badge {% if item.urgency == 'critical' %}badge-danger{% elif item.urgency == 'urgent' %}badge-urgent{% elif item.urgency == 'approaching' %}badge-primary{% else %}badge-neutral{% endif %}" style="font-weight: 700;">

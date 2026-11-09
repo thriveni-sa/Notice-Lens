@@ -65,3 +65,4 @@ def send_deadline_email(recipient_email: str, recipient_name: str,
     except Exception as exc:
         logger.warning("SMTP email dispatch failed to %s: %s (Continuing gracefully)", recipient_email, exc)
         return False
+

@@ -734,6 +734,35 @@ a:hover {
     border-color: #cbd5e1;
 }
 
+/* Deadline Card (Upcoming Deadlines Section) */
+.deadline-card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.deadline-card:hover {
+    box-shadow: var(--shadow-md);
+}
+
+.deadline-card.border-critical {
+    border-color: #fca5a5;
+}
+
+.deadline-card.border-urgent {
+    border-color: #fed7aa;
+}
+
+.deadline-card.border-normal {
+    border-color: var(--border);
+}
+
 .notice-card-header {
     display: flex;
     justify-content: space-between;

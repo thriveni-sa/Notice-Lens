@@ -75,3 +75,4 @@ class Notification(db.Model):
 
     def __repr__(self) -> str:
         return f"<Notification id={self.id} user_id={self.user_id} title='{self.title}' is_read={self.is_read}>"
+
