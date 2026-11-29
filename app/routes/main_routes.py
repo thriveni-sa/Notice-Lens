@@ -280,8 +280,17 @@ def student_dashboard():
     sort_by = request.args.get("sort_by", "recent").strip()
     view_mode = request.args.get("view", "all").strip()
 
-    # Retrieve student's saved bookmarks
-    saved_records = SavedNotice.query.filter_by(user_id=student.id).order_by(SavedNotice.saved_at.desc()).all()
+    # Retrieve student's saved bookmarks for published notices only
+    saved_records = (
+        SavedNotice.query
+        .join(Notice, SavedNotice.notice_id == Notice.id)
+        .filter(
+            SavedNotice.user_id == student.id,
+            Notice.status == Notice.STATUS_PUBLISHED
+        )
+        .order_by(SavedNotice.saved_at.desc())
+        .all()
+    )
     saved_notice_ids = {s.notice_id for s in saved_records}
 
     # Search & Filter notices using Data Access Layer
@@ -358,8 +367,17 @@ def student_dashboard():
             "badge_label": badge_label
         })
 
-    # Student active reminders and in-app notifications
-    student_reminders = ReminderSetting.query.filter_by(user_id=student.id).order_by(ReminderSetting.reminder_date.asc()).all()
+    # Student active reminders and in-app notifications (published notices only)
+    student_reminders = (
+        ReminderSetting.query
+        .join(Notice, ReminderSetting.notice_id == Notice.id)
+        .filter(
+            ReminderSetting.user_id == student.id,
+            Notice.status == Notice.STATUS_PUBLISHED
+        )
+        .order_by(ReminderSetting.reminder_date.asc())
+        .all()
+    )
     reminded_notice_ids = {r.notice_id: r for r in student_reminders if r.is_enabled}
     student_notifications = notification_service.get_user_notifications(student.id, unread_only=False, limit=10)
 
@@ -760,7 +778,11 @@ def student_reminders_page():
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     reminders = (
         ReminderSetting.query
-        .filter_by(user_id=student.id)
+        .join(Notice, ReminderSetting.notice_id == Notice.id)
+        .filter(
+            ReminderSetting.user_id == student.id,
+            Notice.status == Notice.STATUS_PUBLISHED
+        )
         .order_by(ReminderSetting.reminder_date.asc())
         .all()
     )
@@ -873,8 +895,25 @@ def student_profile_page():
 
     quick_stats = {
         "total_notices": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).count(),
-        "saved_notices": SavedNotice.query.filter_by(user_id=student.id).count(),
-        "reminders": ReminderSetting.query.filter_by(user_id=student.id, is_enabled=True).count(),
+        "saved_notices": (
+            SavedNotice.query
+            .join(Notice, SavedNotice.notice_id == Notice.id)
+            .filter(
+                SavedNotice.user_id == student.id,
+                Notice.status == Notice.STATUS_PUBLISHED
+            )
+            .count()
+        ),
+        "reminders": (
+            ReminderSetting.query
+            .join(Notice, ReminderSetting.notice_id == Notice.id)
+            .filter(
+                ReminderSetting.user_id == student.id,
+                ReminderSetting.is_enabled == True,
+                Notice.status == Notice.STATUS_PUBLISHED
+            )
+            .count()
+        ),
     }
 
     tracked_fields = [
