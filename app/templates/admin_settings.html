@@ -1,107 +1,362 @@
 {% extends "dashboard_base.html" %}
 
-{% block title %}System Settings & Diagnostics – Admin Command Center{% endblock %}
+{% block title %}Settings – NoticeLens Admin{% endblock %}
 
 {% block dashboard_content %}
-<div class="dash-card" style="max-width: 840px; margin: 0 auto;">
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.75rem;">
-        <div>
-            <h1 style="font-size: 1.5rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">System Diagnostics &amp; Platform Settings</h1>
-            <p style="font-size: 0.88rem; color: #64748B;">Live status of Tesseract OCR, database connectivity, upload storage, and HTTP security settings.</p>
-        </div>
-        <button type="button" id="pingBtn" class="btn btn-pill-soft btn-sm">Run Live Health Check</button>
+<div class="admin-settings-hero">
+    <div class="admin-settings-hero-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+        </svg>
     </div>
-
-    <div id="consoleOutput" style="display: none; background: #0F172A; color: #E2E8F0; border-radius: 10px; padding: 0.85rem 1rem; font-family: Consolas, monospace; font-size: 0.78rem; white-space: pre-wrap; margin-bottom: 1.25rem;"></div>
-
-    <div style="display: flex; flex-direction: column; gap: 1.1rem;">
-        <!-- OCR Engine Diagnostics -->
-        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <div>
-                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Tesseract OCR &amp; PDF Extraction Pipeline</div>
-                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
-                        {% if diag.tesseract_ready %}
-                            Tesseract OCR binary verified for scanned PNG/JPG/PDF circulars alongside pypdf digital extraction.
-                        {% else %}
-                            Direct PDF text extraction (pypdf) is active; Tesseract OCR binary was not detected on host (manual review fallback active).
-                        {% endif %}
-                    </div>
-                </div>
-                {% if diag.tesseract_ready %}
-                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">Tesseract Ready</span>
-                {% else %}
-                    <span class="notice-pill-badge" style="background: #FEF3C7; color: #B45309;">Fallback Mode</span>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Database Connectivity -->
-        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <div>
-                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Database Connectivity ({{ diag.db_dialect }})</div>
-                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
-                        {{ diag.counts.notices }} Notices • {{ diag.counts.students }} Students • {{ diag.counts.categories }} Categories • {{ diag.counts.reminders }} Reminders
-                    </div>
-                </div>
-                {% if diag.db_connected %}
-                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">Connected</span>
-                {% else %}
-                    <span class="notice-pill-badge" style="background: #FEE2E2; color: #DC2626;">Unavailable</span>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Upload Storage & Magic Byte Validation -->
-        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <div>
-                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Secure File Ingestion Directory</div>
-                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
-                        Allowed: {{ diag.allowed_extensions|join(', ')|upper }} | Max limit: {{ diag.max_upload_mb }}MB |
-                        {{ diag.disk_file_count }} stored file(s) ({{ diag.storage_used_mb }} MB) • {{ diag.orphan_count }} orphaned
-                    </div>
-                </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <span class="notice-pill-badge" style="background: #E6F0FF; color: #2563EB;">
-                        {{ 'Directory Ready' if diag.upload_exists else 'Missing Folder' }}
-                    </span>
-                    {% if diag.orphan_count > 0 %}
-                        <form action="{{ url_for('main.cleanup_orphan_uploads_action') }}" method="POST" style="margin: 0;">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-sm btn-secondary">Clean Orphans ({{ diag.orphan_count }})</button>
-                        </form>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <!-- Security Posture -->
-        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <div>
-                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Session &amp; Upload Security Boundaries</div>
-                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
-                        CSRF Synchronizer Token: {{ 'Enabled' if diag.csrf_enabled else 'Disabled (Testing)' }} •
-                        HttpOnly Cookies: {{ 'Yes' if diag.cookie_httponly else 'No' }} •
-                        SameSite: {{ diag.cookie_samesite }} • Drafts isolated from public access
-                    </div>
-                </div>
-                <a href="{{ url_for('main.admin_profile_page') }}" class="btn btn-sm btn-secondary">Admin Profile &amp; Password</a>
-            </div>
-        </div>
+    <div>
+        <h1 class="page-title" style="margin-bottom: 0.15rem;">Settings</h1>
+        <p class="page-subtitle" style="margin-bottom: 0;">Manage your account and application preferences</p>
     </div>
 </div>
 
+<div class="admin-settings-stack">
+    <!-- 1. Notification Preferences -->
+    <section class="admin-setting-card" aria-label="Notification Preferences">
+        <div class="admin-setting-row">
+            <div class="admin-setting-left">
+                <div class="admin-setting-icon-box" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 22c1.1 0 2-.9 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="admin-setting-title">Notification Preferences</h2>
+                    <p class="admin-setting-sub">Choose how you want to receive notifications</p>
+                </div>
+            </div>
+
+            <form id="adminNotifForm" action="{{ url_for('main.update_admin_preferences_action') }}" method="POST" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="notifications_submitted" value="1">
+                <label class="admin-switch" title="Toggle admin notifications">
+                    <input type="checkbox"
+                           id="adminNotificationsToggle"
+                           name="notifications_enabled"
+                           aria-label="Enable notifications"
+                           {% if admin.in_app_alerts_enabled %}checked{% endif %}>
+                    <span class="admin-switch-track"></span>
+                </label>
+            </form>
+        </div>
+    </section>
+
+    <!-- 2. Theme Preference -->
+    <section class="admin-setting-card" aria-label="Theme Preference">
+        <div class="admin-setting-row">
+            <div class="admin-setting-left">
+                <div class="admin-setting-icon-box" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2a10 10 0 0 0 0 20c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67a.99.99 0 0 1 .76-1.65H17a5 5 0 0 0 5-5c0-5.06-4.48-9.18-10-9.18zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="admin-setting-title">Theme Preference</h2>
+                    <p class="admin-setting-sub">Select your preferred theme</p>
+                </div>
+            </div>
+
+            <div class="admin-setting-actions">
+                <form action="{{ url_for('main.update_admin_preferences_action') }}" method="POST" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="theme_preference" value="light">
+                    <button type="submit"
+                            id="themeLightBtn"
+                            data-theme-choice="light"
+                            class="admin-theme-pill-btn {% if (admin.theme_preference or 'light') != 'dark' %}active{% endif %}">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+                        </svg>
+                        <span>Light</span>
+                    </button>
+                </form>
+
+                <form action="{{ url_for('main.update_admin_preferences_action') }}" method="POST" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="theme_preference" value="dark">
+                    <button type="submit"
+                            id="themeDarkBtn"
+                            data-theme-choice="dark"
+                            class="admin-theme-pill-btn {% if admin.theme_preference == 'dark' %}active{% endif %}">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                        </svg>
+                        <span>Dark</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. Security & Access -->
+    <section class="admin-setting-card" aria-label="Security and Access">
+        <div class="admin-setting-row">
+            <div class="admin-setting-left">
+                <div class="admin-setting-icon-box" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1.5 14.5-3.5-3.5 1.41-1.41L10.5 12.67l5.09-5.09L17 9l-6.5 6.5z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="admin-setting-title">Security &amp; Access</h2>
+                    <p class="admin-setting-sub">Manage your password and account security</p>
+                </div>
+            </div>
+
+            <div class="admin-setting-actions">
+                <button type="button" id="toggleChangePasswordBtn" class="admin-setting-pill-btn" aria-expanded="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Change Password</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="changePasswordDrawer" class="admin-setting-drawer" style="display: none;">
+            <form action="{{ url_for('main.update_admin_settings_password_action') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.9rem;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settingsCurrentPw" class="form-label">Current Password *</label>
+                        <input type="password" id="settingsCurrentPw" name="current_password" class="form-control" required autocomplete="current-password">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settingsNewPw" class="form-label">New Password *</label>
+                        <input type="password" id="settingsNewPw" name="new_password" class="form-control" minlength="6" maxlength="128" required autocomplete="new-password">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="settingsConfirmPw" class="form-label">Confirm New Password *</label>
+                        <input type="password" id="settingsConfirmPw" name="confirm_password" class="form-control" minlength="6" maxlength="128" required autocomplete="new-password">
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 1rem;">
+                    <button type="button" id="cancelChangePasswordBtn" class="btn btn-pill-soft btn-sm">Cancel</button>
+                    <button type="submit" class="btn btn-brand btn-sm">Update Password</button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <!-- 4. Data Management -->
+    <section class="admin-setting-card" aria-label="Data Management">
+        <div class="admin-setting-row">
+            <div class="admin-setting-left">
+                <div class="admin-setting-icon-box" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                        <path d="M3 5v6c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/>
+                        <path d="M3 13v6c0 1.66 4.03 3 9 3s9-1.34 9-3v-6"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="admin-setting-title">Data Management</h2>
+                    <p class="admin-setting-sub">
+                        Export data or clear cache
+                        <span style="margin-left: 0.45rem; font-size: 0.78rem; color: #94A3B8;">
+                            ({{ diag.counts.notices }} notices &bull; {{ diag.storage_used_mb }} MB storage &bull; {{ diag.orphan_count }} orphaned)
+                        </span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="admin-setting-actions">
+                <a href="{{ url_for('main.export_admin_data_action') }}" class="admin-setting-pill-btn">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    <span>Export Data</span>
+                </a>
+
+                <form action="{{ url_for('main.clear_admin_cache_action') }}" method="POST" style="margin: 0;"
+                      onsubmit="return confirm('Clear safe template and session caches? Database notices and uploaded documents will not be affected.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="admin-setting-pill-btn">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="3 6 5 6 21 6"/>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                        </svg>
+                        <span>Clear Cache</span>
+                    </button>
+                </form>
+
+                {% if diag.orphan_count > 0 %}
+                <form action="{{ url_for('main.cleanup_orphan_uploads_action') }}" method="POST" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="admin-setting-pill-btn" title="Remove unreferenced orphan upload files">
+                        <span>Clean Orphans ({{ diag.orphan_count }})</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. Help & Support -->
+    <section class="admin-setting-card" aria-label="Help and Support">
+        <div class="admin-setting-row">
+            <div class="admin-setting-left">
+                <div class="admin-setting-icon-box" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="admin-setting-title">Help &amp; Support</h2>
+                    <p class="admin-setting-sub">Get help or contact support</p>
+                </div>
+            </div>
+
+            <div class="admin-setting-actions">
+                <button type="button" id="toggleSupportDrawerBtn" class="admin-setting-pill-btn" aria-expanded="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
+                        <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+                    </svg>
+                    <span>Contact Support</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="supportDrawer" class="admin-setting-drawer" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div style="font-weight: 700; font-size: 0.92rem; margin-bottom: 0.25rem;">Platform Support &amp; System Health</div>
+                    <div style="font-size: 0.82rem; color: #64748B;">
+                        OCR: {{ 'Tesseract Ready' if diag.tesseract_ready else 'Fallback pypdf' }} &bull;
+                        Database ({{ diag.db_dialect }}): {{ 'Connected' if diag.db_connected else 'Check Connection' }} &bull;
+                        Support Contact: <a href="mailto:{{ support_email }}?subject=NoticeLens%20Admin%20Support%20Request" style="color: #2563EB; font-weight: 600;">{{ support_email }}</a>
+                    </div>
+                </div>
+                <div style="display: inline-flex; gap: 0.55rem; flex-wrap: wrap;">
+                    <button type="button" id="runHealthCheckBtn" class="admin-setting-pill-btn">Verify Health Endpoint</button>
+                    <a href="mailto:{{ support_email }}?subject=NoticeLens%20Admin%20Support%20Request&body=Admin:%20{{ admin.email | urlencode }}%0ADatabase:%20{{ diag.db_dialect | urlencode }}"
+                       class="btn btn-brand btn-sm"
+                       style="border-radius: 999px; display: inline-flex; align-items: center;">
+                        Email Support Desk
+                    </a>
+                </div>
+            </div>
+            <pre id="supportHealthOutput" style="display: none; margin: 0.85rem 0 0; background: #0F172A; color: #E2E8F0; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.78rem; overflow-x: auto;"></pre>
+        </div>
+    </section>
+
+    <!-- 6. Logout -->
+    <a href="{{ url_for('main.logout') }}" class="admin-logout-bar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        <span>Logout</span>
+    </a>
+</div>
+
 <script>
-    const pingEl = document.getElementById("pingBtn");
-    const outEl = document.getElementById("consoleOutput");
-    if (pingEl && outEl) {
-        pingEl.addEventListener("click", () => {
-            outEl.style.display = "block";
+    (function () {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const notifToggle = document.getElementById('adminNotificationsToggle');
+        const lightBtn = document.getElementById('themeLightBtn');
+        const darkBtn = document.getElementById('themeDarkBtn');
+
+        async function savePreferencePayload(payload) {
+            const resp = await fetch("{{ url_for('main.update_admin_preferences_action') }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify(payload)
+            });
+            if (!resp.ok) throw new Error('Preference update failed');
+            return await resp.json();
+        }
+
+        if (notifToggle) {
+            notifToggle.addEventListener('change', async function () {
+                try {
+                    const res = await savePreferencePayload({ notifications_enabled: this.checked });
+                    if (typeof showToast === 'function') {
+                        showToast(res.notifications_enabled ? 'Admin notifications enabled.' : 'Admin notifications muted.', 'success');
+                    }
+                } catch (e) {
+                    this.closest('form').submit();
+                }
+            });
+        }
+
+        [lightBtn, darkBtn].forEach(function (btn) {
+            if (!btn) return;
+            btn.addEventListener('click', async function (ev) {
+                ev.preventDefault();
+                const theme = this.getAttribute('data-theme-choice');
+                try {
+                    const res = await savePreferencePayload({ theme_preference: theme });
+                    const isDark = res.theme_preference === 'dark';
+                    document.body.classList.toggle('admin-dark-theme', isDark);
+                    if (lightBtn) lightBtn.classList.toggle('active', !isDark);
+                    if (darkBtn) darkBtn.classList.toggle('active', isDark);
+                    if (typeof showToast === 'function') {
+                        showToast('Theme switched to ' + (isDark ? 'Dark' : 'Light') + ' mode.', 'success');
+                    }
+                } catch (e) {
+                    this.closest('form').submit();
+                }
+            });
         });
-    }
+
+        const pwBtn = document.getElementById('toggleChangePasswordBtn');
+        const pwDrawer = document.getElementById('changePasswordDrawer');
+        const cancelPwBtn = document.getElementById('cancelChangePasswordBtn');
+        if (pwBtn && pwDrawer) {
+            pwBtn.addEventListener('click', function () {
+                const open = pwDrawer.style.display === 'none';
+                pwDrawer.style.display = open ? 'block' : 'none';
+                pwBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+        }
+        if (cancelPwBtn && pwDrawer && pwBtn) {
+            cancelPwBtn.addEventListener('click', function () {
+                pwDrawer.style.display = 'none';
+                pwBtn.setAttribute('aria-expanded', 'false');
+            });
+        }
+
+        const supBtn = document.getElementById('toggleSupportDrawerBtn');
+        const supDrawer = document.getElementById('supportDrawer');
+        if (supBtn && supDrawer) {
+            supBtn.addEventListener('click', function () {
+                const open = supDrawer.style.display === 'none';
+                supDrawer.style.display = open ? 'block' : 'none';
+                supBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+        }
+
+        const healthBtn = document.getElementById('runHealthCheckBtn');
+        const healthOut = document.getElementById('supportHealthOutput');
+        if (healthBtn && healthOut) {
+            healthBtn.addEventListener('click', async function () {
+                healthOut.style.display = 'block';
+                healthOut.textContent = 'Checking live health endpoint...';
+                try {
+                    const r = await fetch('/api/health');
+                    const data = await r.json();
+                    healthOut.textContent = JSON.stringify(data, null, 2);
+                } catch (err) {
+                    healthOut.textContent = 'Health check failed: ' + err.message;
+                }
+            });
+        }
+    })();
 </script>
 {% endblock %}
-

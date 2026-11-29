@@ -17,7 +17,7 @@
     {% block head %}{% endblock %}
 </head>
 
-<body class="dashboard-body">
+<body class="dashboard-body {% if current_user and current_user.is_admin and current_user.theme_preference == 'dark' %}admin-dark-theme{% endif %}">
     <div class="dashboard-wrapper">
         <!-- Mobile / Tablet Sidebar Backdrop -->
         <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
@@ -178,7 +178,13 @@
                     <!-- Common Profile Chip & Dropdown -->
                     <div class="dropdown-wrapper">
                         <button type="button" class="user-profile-trigger {% if current_user.is_admin %}is-admin-compact{% endif %}" id="userProfileBtn" aria-expanded="false" aria-haspopup="true" aria-controls="userProfileMenu" aria-label="{{ current_user.full_name }} account menu">
-                            <span class="user-avatar-circle">{{ current_user.full_name[:2]|upper }}</span>
+                            <span class="user-avatar-circle" style="overflow: hidden;">
+                                {% if current_user.avatar_filename %}
+                                    <img src="{{ url_for('main.serve_avatar_file', filename=current_user.avatar_filename) }}" alt="{{ current_user.full_name }}" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                                {% else %}
+                                    {{ current_user.full_name[:2]|upper }}
+                                {% endif %}
+                            </span>
                             {% if not current_user.is_admin %}
                             <span class="user-profile-meta">
                                 <span class="user-profile-name">{{ current_user.full_name }}</span>

@@ -24,6 +24,7 @@ from app.services.email_service import send_deadline_email
 from app.utils import validate_file_upload, generate_stored_filename
 from app.utils.security import login_required, admin_required
 from app.utils.validators import (
+    validate_email,
     validate_registration_data,
     validate_login_data
 )
@@ -83,6 +84,18 @@ def _process_login(target_role: Optional[str] = None, template_name: str = "logi
     if target_role == "admin" and not user.is_admin:
         flash("Access Denied: Administrative credentials are required to enter the Admin Command Center.", "danger")
         return render_template(template_name, active_page="login", target_role=target_role), 403
+
+    if not getattr(user, "is_active", True):
+        flash("Your account is currently inactive. Please contact system administration.", "danger")
+        return render_template(template_name, active_page="login", target_role=target_role), 403
+
+    # Record actual login timestamp in database
+    try:
+        user.last_login_at = datetime.now(timezone.utc)
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.warning("Could not update last_login_at for user %s: %s", user.id, exc)
 
     # Establish authenticated session
     session.clear()
@@ -222,9 +235,12 @@ def handle_register():
 
 @main_bp.route("/logout")
 def logout():
-    """Clear active user session and redirect to login page."""
+    """Clear active user session and redirect to the appropriate role login page."""
+    was_admin = bool(getattr(g, "current_user", None) and g.current_user.is_admin)
     session.clear()
     flash("You have been successfully logged out.", "info")
+    if was_admin:
+        return redirect(url_for("main.admin_login_page"))
     return redirect(url_for("main.login_page"))
 
 
@@ -1469,11 +1485,104 @@ def delete_category_action(category_id: int):
     return redirect(url_for("main.admin_categories_page"))
 
 
+def _format_last_login(dt: Optional[datetime]) -> str:
+    """Format a UTC or naive datetime into a clear local display timestamp."""
+    if not dt:
+        return "Not recorded yet"
+    try:
+        aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        local_dt = aware.astimezone()
+        return local_dt.strftime("%b %d, %Y \u2022 %I:%M %p")
+    except Exception:
+        return dt.strftime("%b %d, %Y \u2022 %I:%M %p")
+
+
+def _save_validated_avatar(uploaded_file):
+    """Validate an uploaded profile image (PNG/JPG/JPEG <= 5MB) and store safely under UPLOAD_FOLDER/avatars."""
+    if not uploaded_file or not uploaded_file.filename or not uploaded_file.filename.strip():
+        return None, None
+
+    allowed_img_exts = {"png", "jpg", "jpeg"}
+    is_valid_file, file_err = validate_file_upload(uploaded_file, allowed_img_exts)
+    if not is_valid_file:
+        return None, file_err or "Please upload a valid PNG or JPG/JPEG image."
+
+    uploaded_file.stream.seek(0, 2)
+    size_bytes = uploaded_file.stream.tell()
+    uploaded_file.stream.seek(0)
+    if size_bytes > 5 * 1024 * 1024:
+        return None, "Profile picture exceeds the maximum size of 5 MB."
+
+    original_name = secure_filename(uploaded_file.filename)
+    stored_name = f"avatar_{generate_stored_filename(original_name)}"
+    avatars_dir = Path(current_app.config["UPLOAD_FOLDER"]) / "avatars"
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+    saved_path = avatars_dir / stored_name
+    uploaded_file.save(str(saved_path))
+
+    try:
+        from PIL import Image
+        with Image.open(str(saved_path)) as img:
+            img.verify()
+    except Exception:
+        try:
+            saved_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None, "Uploaded profile image appears corrupted or invalid."
+
+    return stored_name, None
+
+
+def _remove_avatar_file(filename: Optional[str]) -> None:
+    """Safely remove an obsolete avatar image from disk."""
+    if not filename:
+        return
+    clean_name = secure_filename(filename)
+    if not clean_name:
+        return
+    try:
+        avatars_dir = (Path(current_app.config["UPLOAD_FOLDER"]) / "avatars").resolve()
+        target = (avatars_dir / clean_name).resolve()
+        if target.is_relative_to(avatars_dir) and target.is_file():
+            target.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+@main_bp.route("/media/avatars/<path:filename>")
+@login_required
+def serve_avatar_file(filename: str):
+    """Securely serve authenticated user profile pictures from the avatars directory."""
+    clean_filename = secure_filename(filename)
+    if not clean_filename:
+        abort(404)
+
+    owner = User.query.filter_by(avatar_filename=clean_filename).first()
+    if not owner:
+        abort(404)
+
+    avatars_dir = (Path(current_app.config["UPLOAD_FOLDER"]) / "avatars").resolve()
+    target_path = (avatars_dir / clean_filename).resolve()
+    if not target_path.is_relative_to(avatars_dir) or not target_path.is_file():
+        abort(404)
+
+    return send_from_directory(str(avatars_dir), clean_filename)
+
+
 @main_bp.route("/admin/profile")
 @admin_required
 def admin_profile_page():
-    """Admin Command Center: Administrator profile overview and real activity summary."""
+    """Admin Command Center: Administrator profile overview, personal details, and account status."""
     admin = g.current_user
+    edit_mode = request.args.get("edit") == "1"
+    ref_url = request.referrer or ""
+    back_url = url_for("main.admin_dashboard")
+    if ref_url and is_safe_redirect_url(ref_url):
+        parsed_ref = urlparse(ref_url).path
+        if parsed_ref and parsed_ref != request.path and parsed_ref.startswith("/admin"):
+            back_url = parsed_ref
+
     admin_stats = {
         "notices_uploaded": Notice.query.filter_by(uploaded_by=admin.id).count(),
         "published_count": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).count(),
@@ -1485,43 +1594,95 @@ def admin_profile_page():
         active_page="admin_profile",
         admin=admin,
         admin_stats=admin_stats,
+        edit_mode=edit_mode,
+        back_url=back_url,
+        last_login_display=_format_last_login(getattr(admin, "last_login_at", None)),
     )
 
 
 @main_bp.route("/admin/profile", methods=["POST"])
 @admin_required
 def update_admin_profile_action():
-    """Validate and persist administrator profile changes."""
+    """Validate and persist administrator profile changes including optional avatar upload."""
     import re
 
     admin = g.current_user
     full_name = request.form.get("full_name", "").strip()
+    has_designation = "designation" in request.form
+    designation = request.form.get("designation", "").strip() or None
     department = request.form.get("department", "").strip() or None
     phone = request.form.get("phone", "").strip() or None
+    has_email = "email" in request.form
+    raw_email = request.form.get("email", "").strip().lower()
+    remove_avatar = request.form.get("remove_avatar") == "1"
 
     if len(full_name) < 2 or len(full_name) > 120:
         flash("Full name must be between 2 and 120 characters.", "danger")
-        return redirect(url_for("main.admin_profile_page"))
+        return redirect(url_for("main.admin_profile_page", edit=1))
+
+    if has_designation and designation and len(designation) > 100:
+        flash("Designation cannot exceed 100 characters.", "danger")
+        return redirect(url_for("main.admin_profile_page", edit=1))
 
     if department and len(department) > 100:
         flash("Department unit cannot exceed 100 characters.", "danger")
-        return redirect(url_for("main.admin_profile_page"))
+        return redirect(url_for("main.admin_profile_page", edit=1))
 
-    if phone and (len(phone) > 30 or not re.match(r"^[+\d][\d\s\-()]{6,25}$", phone)):
-        flash("Please enter a valid phone number (e.g. +91 98765 43210).", "danger")
-        return redirect(url_for("main.admin_profile_page"))
+    if has_email:
+        valid_email, email_err = validate_email(raw_email)
+        if not valid_email:
+            flash(email_err or "Please enter a valid email address.", "danger")
+            return redirect(url_for("main.admin_profile_page", edit=1))
+        duplicate = User.query.filter(User.email.ilike(raw_email), User.id != admin.id).first()
+        if duplicate:
+            flash("That email address is already associated with another account.", "danger")
+            return redirect(url_for("main.admin_profile_page", edit=1))
 
+    if phone:
+        digit_count = sum(1 for ch in phone if ch.isdigit())
+        if len(phone) > 30 or digit_count < 7 or digit_count > 15 or not re.match(r"^[+\d][\d\s\-()]{6,25}$", phone):
+            flash("Please enter a valid phone number (7–15 digits, e.g. +91 98765 43210).", "danger")
+            return redirect(url_for("main.admin_profile_page", edit=1))
+
+    new_avatar_name = None
+    avatar_file = request.files.get("avatar")
+    if avatar_file and avatar_file.filename and avatar_file.filename.strip():
+        new_avatar_name, avatar_err = _save_validated_avatar(avatar_file)
+        if avatar_err:
+            flash(avatar_err, "danger")
+            return redirect(url_for("main.admin_profile_page", edit=1))
+
+    old_avatar_to_delete = None
     try:
         admin.full_name = full_name
+        if has_designation:
+            admin.designation = designation
         admin.department = department
         admin.phone = phone
+        if has_email:
+            admin.email = raw_email
+
+        if new_avatar_name:
+            if admin.avatar_filename and admin.avatar_filename != new_avatar_name:
+                old_avatar_to_delete = admin.avatar_filename
+            admin.avatar_filename = new_avatar_name
+        elif remove_avatar and admin.avatar_filename:
+            old_avatar_to_delete = admin.avatar_filename
+            admin.avatar_filename = None
+
         db.session.commit()
         session["user_name"] = admin.full_name
+        session["user_email"] = admin.email
+        if old_avatar_to_delete:
+            _remove_avatar_file(old_avatar_to_delete)
         flash("Administrator profile updated successfully.", "success")
     except SQLAlchemyError as exc:
         db.session.rollback()
+        if new_avatar_name:
+            _remove_avatar_file(new_avatar_name)
         current_app.logger.error("Admin profile update error for %s: %s", admin.id, exc)
         flash("Unable to update administrator profile due to a database error.", "danger")
+        return redirect(url_for("main.admin_profile_page", edit=1))
 
     return redirect(url_for("main.admin_profile_page"))
 
@@ -1586,15 +1747,174 @@ def _collect_system_diagnostics() -> dict:
 @main_bp.route("/admin/settings")
 @admin_required
 def admin_settings_page():
-    """Admin Command Center: Live system diagnostics and storage/security settings."""
+    """Admin Command Center: Account preferences, security, data management, and diagnostics."""
+    import os
+
     admin = g.current_user
     diag = _collect_system_diagnostics()
+    support_email = (
+        os.getenv("SUPPORT_EMAIL")
+        or os.getenv("MAIL_DEFAULT_SENDER")
+        or "notifications@noticelens.edu"
+    )
     return render_template(
         "admin_settings.html",
         active_page="admin_settings",
         admin=admin,
         diag=diag,
+        support_email=support_email,
     )
+
+
+@main_bp.route("/admin/settings/preferences", methods=["POST"])
+@admin_required
+def update_admin_preferences_action():
+    """Persist Notification Preferences and Theme Preference for the authenticated Admin."""
+    admin = g.current_user
+    payload = request.get_json(silent=True) if request.is_json else None
+
+    if payload is not None:
+        if "notifications_enabled" in payload:
+            enabled = bool(payload.get("notifications_enabled"))
+            admin.in_app_alerts_enabled = enabled
+            admin.email_notifications_enabled = enabled
+        if "theme_preference" in payload:
+            raw_theme = str(payload.get("theme_preference", "light")).strip().lower()
+            if raw_theme not in ("light", "dark"):
+                return jsonify({"error": "Invalid theme selection."}), 400
+            admin.theme_preference = raw_theme
+    else:
+        if "notifications_submitted" in request.form:
+            enabled = request.form.get("notifications_enabled") in ("on", "true", "1")
+            admin.in_app_alerts_enabled = enabled
+            admin.email_notifications_enabled = enabled
+        if "theme_preference" in request.form:
+            raw_theme = request.form.get("theme_preference", "light").strip().lower()
+            if raw_theme not in ("light", "dark"):
+                flash("Invalid theme option selected.", "danger")
+                return redirect(url_for("main.admin_settings_page"))
+            admin.theme_preference = raw_theme
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Admin preferences update error for %s: %s", admin.id, exc)
+        if payload is not None:
+            return jsonify({"error": "Unable to save preferences."}), 500
+        flash("Unable to save settings due to a database error.", "danger")
+        return redirect(url_for("main.admin_settings_page"))
+
+    if payload is not None:
+        return jsonify({
+            "status": "ok",
+            "notifications_enabled": bool(admin.in_app_alerts_enabled),
+            "theme_preference": admin.theme_preference or "light",
+        }), 200
+
+    flash("Settings preferences saved.", "success")
+    return redirect(url_for("main.admin_settings_page"))
+
+
+@main_bp.route("/admin/settings/password", methods=["POST"])
+@admin_required
+def update_admin_settings_password_action():
+    """Verify current password and update administrator password from Admin Settings."""
+    return _change_user_password(g.current_user, "main.admin_settings_page")
+
+
+def _safe_csv_cell(value) -> str:
+    """Neutralize leading spreadsheet formula characters in exported CSV cells."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+@main_bp.route("/admin/settings/export", methods=["GET"])
+@admin_required
+def export_admin_data_action():
+    """Export authorized notice & category records as CSV without exposing sensitive user secrets."""
+    import csv
+    import io
+    from flask import Response
+
+    notices = Notice.query.order_by(Notice.created_at.desc()).all()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Notice ID",
+        "Title",
+        "Category",
+        "Status",
+        "Published / Event Date",
+        "Deadline",
+        "Venue",
+        "Department",
+        "Eligibility",
+        "File Type",
+        "Created At",
+    ])
+    for n in notices:
+        pub_dt = n.event_date or n.created_at
+        writer.writerow([
+            n.id,
+            _safe_csv_cell(n.title),
+            _safe_csv_cell(n.category.category_name if n.category else "Uncategorized"),
+            _safe_csv_cell(n.status),
+            pub_dt.strftime("%Y-%m-%d") if pub_dt else "",
+            n.deadline.strftime("%Y-%m-%d %H:%M") if n.deadline else "",
+            _safe_csv_cell(n.venue or ""),
+            _safe_csv_cell(n.department or ""),
+            _safe_csv_cell(n.eligibility or ""),
+            _safe_csv_cell(n.file_type or "text"),
+            n.created_at.strftime("%Y-%m-%d %H:%M") if n.created_at else "",
+        ])
+
+    filename = f"noticelens_notices_export_{datetime.now().strftime('%Y%m%d')}.csv"
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@main_bp.route("/admin/settings/clear-cache", methods=["POST"])
+@admin_required
+def clear_admin_cache_action():
+    """Clear only safe transient template/session UI caches without touching DB rows or uploaded files."""
+    cleared_items = []
+
+    jinja_cache = getattr(current_app.jinja_env, "cache", None)
+    if jinja_cache is not None and hasattr(jinja_cache, "clear"):
+        try:
+            jinja_cache.clear()
+            cleared_items.append("template cache")
+        except Exception:
+            pass
+
+    preserve_keys = {"user_id", "user_role", "user_name", "user_email", "_csrf_token", "_flashes", "_permanent"}
+    for key in list(session.keys()):
+        if key not in preserve_keys:
+            session.pop(key, None)
+    cleared_items.append("transient session cache")
+
+    temp_cache_dir = Path(current_app.config["UPLOAD_FOLDER"]) / ".cache"
+    if temp_cache_dir.is_dir():
+        for entry in temp_cache_dir.iterdir():
+            try:
+                if entry.is_file():
+                    entry.unlink(missing_ok=True)
+            except OSError:
+                pass
+        cleared_items.append("scratch temp cache")
+
+    current_app.logger.info("Admin %s cleared safe caches: %s", g.current_user.id, ", ".join(cleared_items))
+    flash("Application caches cleared safely. All database notices and uploaded files remain intact.", "success")
+    return redirect(url_for("main.admin_settings_page"))
 
 
 @main_bp.route("/admin/settings/cleanup-orphans", methods=["POST"])

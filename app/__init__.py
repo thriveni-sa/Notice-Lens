@@ -65,10 +65,15 @@ def _ensure_user_profile_columns(app: Flask) -> None:
             migrations = [
                 ("student_id", "VARCHAR(50)"),
                 ("phone", "VARCHAR(30)"),
+                ("designation", "VARCHAR(100)"),
+                ("avatar_filename", "VARCHAR(255)"),
+                ("last_login_at", "DATETIME"),
+                ("is_active", "BOOLEAN NOT NULL DEFAULT 1"),
                 ("section", "VARCHAR(20)"),
                 ("current_semester", "VARCHAR(50)"),
                 ("in_app_alerts_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
                 ("email_notifications_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("theme_preference", "VARCHAR(20) NOT NULL DEFAULT 'light'"),
             ]
             for col_name, col_type in migrations:
                 if col_name not in existing_cols:

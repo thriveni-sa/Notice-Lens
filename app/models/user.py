@@ -25,11 +25,16 @@ class User(db.Model):
     department = db.Column(db.String(100), nullable=True, index=True)
     academic_year = db.Column(db.String(50), nullable=True)
     phone = db.Column(db.String(30), nullable=True)
+    designation = db.Column(db.String(100), nullable=True)
+    avatar_filename = db.Column(db.String(255), nullable=True)
+    last_login_at = db.Column(db.DateTime, nullable=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
     section = db.Column(db.String(20), nullable=True)
     current_semester = db.Column(db.String(50), nullable=True)
     interests = db.Column(db.String(255), nullable=True)  # Comma-separated student interest categories
     in_app_alerts_enabled = db.Column(db.Boolean, nullable=False, default=True)
     email_notifications_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    theme_preference = db.Column(db.String(20), nullable=False, default="light")
     created_at = db.Column(
         db.DateTime,
         nullable=False,
@@ -66,8 +71,11 @@ class User(db.Model):
                  department: Optional[str] = None, academic_year: Optional[str] = None,
                  interests: Optional[str] = None, password: Optional[str] = None,
                  student_id: Optional[str] = None, phone: Optional[str] = None,
+                 designation: Optional[str] = None, avatar_filename: Optional[str] = None,
+                 is_active: bool = True,
                  section: Optional[str] = None, current_semester: Optional[str] = None,
-                 in_app_alerts_enabled: bool = True, email_notifications_enabled: bool = True):
+                 in_app_alerts_enabled: bool = True, email_notifications_enabled: bool = True,
+                 theme_preference: str = "light"):
         self.full_name = full_name.strip()
         self.email = email.strip().lower()
         self.role = role.lower() if role in self.VALID_ROLES else self.ROLE_STUDENT
@@ -76,10 +84,14 @@ class User(db.Model):
         self.interests = interests.strip() if interests else None
         self.student_id = student_id.strip() if student_id else None
         self.phone = phone.strip() if phone else None
+        self.designation = designation.strip() if designation else None
+        self.avatar_filename = avatar_filename.strip() if avatar_filename else None
+        self.is_active = bool(is_active)
         self.section = section.strip() if section else None
         self.current_semester = current_semester.strip() if current_semester else None
         self.in_app_alerts_enabled = bool(in_app_alerts_enabled)
         self.email_notifications_enabled = bool(email_notifications_enabled)
+        self.theme_preference = "dark" if str(theme_preference).lower() == "dark" else "light"
         if password:
             self.set_password(password)
 
@@ -144,11 +156,16 @@ class User(db.Model):
             "department": self.department,
             "academic_year": self.academic_year,
             "phone": self.phone,
+            "designation": self.designation,
+            "avatar_filename": self.avatar_filename,
+            "last_login_at": self.last_login_at.isoformat() if self.last_login_at else None,
+            "is_active": bool(self.is_active),
             "section": self.section,
             "current_semester": self.current_semester,
             "interests": self.interest_list,
             "in_app_alerts_enabled": bool(self.in_app_alerts_enabled),
             "email_notifications_enabled": bool(self.email_notifications_enabled),
+            "theme_preference": self.theme_preference or "light",
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
         if include_sensitive:
