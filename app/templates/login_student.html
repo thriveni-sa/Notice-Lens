@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Student Portal Login – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container-narrow" style="max-width: 480px; margin: 2.5rem auto;">
+    <div class="form-card" style="background: #FFFFFF; border: 1px solid #DCE6FF; border-radius: 16px; padding: 2.25rem; box-shadow: 0 4px 16px rgba(16, 29, 90, 0.05);">
+        <div class="form-header" style="text-align: center; margin-bottom: 1.75rem;">
+            <div style="width: 54px; height: 54px; margin: 0 auto 1rem; display: flex; align-items: center; justify-content: center; background: #EEF2FF; border-radius: 14px; border: 1px solid #C7D2FE;">
+                <span style="font-size: 1.75rem;">🎓</span>
+            </div>
+            <h1 style="font-size: 1.6rem; font-weight: 800; color: #101D5A; margin-bottom: 0.35rem;">Student Portal Login</h1>
+            <p style="color: #64748B; font-size: 0.9rem;">SJC Institute of Technology Notice Intelligence Platform</p>
+        </div>
+
+        <!-- Quick Demo Switcher -->
+        <div class="demo-accounts-box" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; font-weight: 600; color: #1E293B; margin-bottom: 0.5rem;">
+                <span>🚀 Student Demo Autofill:</span>
+                <span style="background: #EEF2FF; color: #4338CA; padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.72rem;">One-Click</span>
+            </div>
+            <button type="button" id="fillStudentDemoBtn" class="btn btn-sm" style="width: 100%; background: #4338CA; color: white; border: none; padding: 0.45rem; border-radius: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">
+                Fill Sharanya (1SJ22CS001) Credentials
+            </button>
+        </div>
+
+        <form action="{{ url_for('main.student_login_page') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if next_url %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+            {% endif %}
+            
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="loginEmail" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.4rem;">
+                    College Email Address or Student USN
+                </label>
+                <input type="text" id="loginEmail" name="email" class="form-control" 
+                       placeholder="e.g. sharanya@sjcit.ac.in or 1SJ22CS001" 
+                       required autofocus
+                       style="width: 100%; padding: 0.7rem 0.9rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.92rem; outline: none; box-sizing: border-box;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+                    <label for="loginPassword" class="form-label" style="font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0;">Password</label>
+                    <button type="button" id="togglePasswordBtn" style="background: none; border: none; font-size: 0.8rem; color: #4338CA; cursor: pointer;">Show Password</button>
+                </div>
+                <input type="password" id="loginPassword" name="password" class="form-control" placeholder="••••••••••••" required
+                       style="width: 100%; padding: 0.7rem 0.9rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.92rem; outline: none; box-sizing: border-box;">
+            </div>
+
+            <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem;">
+                <input type="checkbox" id="rememberMe" name="remember_me" checked style="accent-color: #4338CA; cursor: pointer;">
+                <label for="rememberMe" style="font-size: 0.85rem; color: #475569; cursor: pointer;">Remember this device</label>
+            </div>
+
+            <button type="submit" class="btn btn-hero-student" style="width: 100%; justify-content: center; padding: 0.85rem; font-size: 1rem; border-radius: 8px; cursor: pointer;">
+                <span>🎓 Sign In to Student Portal</span>
+            </button>
+        </form>
+
+        <div style="margin-top: 1.75rem; text-align: center; border-top: 1px solid #E2E8F0; padding-top: 1.25rem; font-size: 0.88rem; color: #64748B;">
+            New student? 
+            <a href="{{ url_for('main.register_page') }}" style="font-weight: 600; color: #4338CA;">Register Account</a>
+            <span style="margin: 0 0.5rem;">•</span>
+            <a href="{{ url_for('main.admin_login_page') }}" style="color: #64748B;">Admin Login →</a>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('fillStudentDemoBtn')?.addEventListener('click', function() {
+        document.getElementById('loginEmail').value = 'student@college.edu';
+        document.getElementById('loginPassword').value = 'StudentPassword123!';
+    });
+
+    const toggleBtn = document.getElementById('togglePasswordBtn');
+    const pwdInput = document.getElementById('loginPassword');
+    if (toggleBtn && pwdInput) {
+        toggleBtn.addEventListener('click', function() {
+            if (pwdInput.type === 'password') {
+                pwdInput.type = 'text';
+                toggleBtn.textContent = 'Hide Password';
+            } else {
+                pwdInput.type = 'password';
+                toggleBtn.textContent = 'Show Password';
+            }
+        });
+    }
+</script>
+{% endblock %}
+

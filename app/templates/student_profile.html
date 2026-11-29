@@ -1,0 +1,389 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}My Profile – NoticeLens{% endblock %}
+
+{% block dashboard_content %}
+<!-- Page Header matching Reference Image 6 -->
+<div class="page-header" style="margin-bottom: 1.25rem;">
+    <div>
+        <h1 class="page-title">My Profile</h1>
+        <p class="page-subtitle">View and manage your profile information</p>
+    </div>
+</div>
+
+<!-- Profile Hero Card matching Reference Image 6 -->
+<section class="profile-hero-card" aria-label="Student Profile Summary">
+    <div class="profile-hero-main">
+        <div class="profile-avatar-wrap">
+            <div class="profile-avatar-circle" aria-hidden="true">
+                {{ student.full_name[:2]|upper if student and student.full_name else 'ST' }}
+            </div>
+            <button type="button"
+                    id="openEditProfileBtn"
+                    class="profile-avatar-edit-btn"
+                    title="Edit Profile Information"
+                    aria-label="Edit profile information">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20h9"/>
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="profile-hero-info">
+            <h2 class="profile-hero-name">{{ student.full_name }}</h2>
+            <span class="profile-role-pill">{{ student.role|title }}</span>
+
+            <div class="profile-hero-inst">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="color: var(--navy-deep); flex-shrink: 0;" aria-hidden="true">
+                    <path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3zm-7 9.18V16c0 2.21 3.13 4 7 4s7-1.79 7-4v-3.82l-7 3.82-7-3.82z"/>
+                </svg>
+                <span>SJC Institute of Technology, Chickballapur</span>
+            </div>
+
+            <div class="profile-hero-contacts">
+                <span class="profile-contact-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="20" height="16" x="2" y="4" rx="2"/>
+                        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                    </svg>
+                    <span>{{ student.email }}</span>
+                </span>
+                <span class="profile-contact-sep" style="color: var(--border);">|</span>
+                <span class="profile-contact-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+                    </svg>
+                    <span>{{ student.phone or 'Phone not added' }}</span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Quick Stats Block (100% Real DB Counts) -->
+    <div class="profile-quick-stats">
+        <div class="profile-quick-stats-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="20" x2="18" y2="10"/>
+                <line x1="12" y1="20" x2="12" y2="4"/>
+                <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>Quick Stats</span>
+        </div>
+
+        <div class="profile-quick-stats-grid">
+            <div class="profile-qstat-item">
+                <span style="color: #7C3AED;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/>
+                    </svg>
+                </span>
+                <span class="profile-qstat-num">{{ quick_stats.total_notices }}</span>
+                <span class="profile-qstat-lbl">Total Notices</span>
+            </div>
+
+            <div class="profile-qstat-item">
+                <span style="color: #10B981;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+                    </svg>
+                </span>
+                <span class="profile-qstat-num">{{ quick_stats.saved_notices }}</span>
+                <span class="profile-qstat-lbl">Saved Notices</span>
+            </div>
+
+            <div class="profile-qstat-item">
+                <span style="color: #F59E0B;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                </span>
+                <span class="profile-qstat-num">{{ quick_stats.reminders }}</span>
+                <span class="profile-qstat-lbl">Reminders</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Bottom 3-Column Section Cards matching Reference Image 6 -->
+<div class="profile-cards-grid-3">
+    <!-- Card 1: Personal Details -->
+    <section class="profile-section-card" aria-label="Personal Details">
+        <div class="profile-card-head">
+            <div class="profile-card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="color: #2563EB;" aria-hidden="true">
+                    <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                </svg>
+                <span>Personal Details</span>
+            </div>
+            <button type="button" id="openEditProfileLinkBtn" class="btn btn-sm btn-pill-soft">Edit</button>
+        </div>
+
+        <div class="profile-details-list">
+            <div class="profile-detail-row">
+                <span class="profile-detail-label">Full Name</span>
+                <span class="profile-detail-sep">:</span>
+                <span class="profile-detail-val">{{ student.full_name }}</span>
+            </div>
+            <div class="profile-detail-row">
+                <span class="profile-detail-label">Register Number</span>
+                <span class="profile-detail-sep">:</span>
+                <span class="profile-detail-val">{{ student.student_id or 'Not set' }}</span>
+            </div>
+            <div class="profile-detail-row">
+                <span class="profile-detail-label">Department</span>
+                <span class="profile-detail-sep">:</span>
+                <span class="profile-detail-val">{{ student.department or 'Not set' }}</span>
+            </div>
+            <div class="profile-detail-row">
+                <span class="profile-detail-label">Year</span>
+                <span class="profile-detail-sep">:</span>
+                <span class="profile-detail-val">{{ student.academic_year or 'Not set' }}</span>
+            </div>
+            <div class="profile-detail-row">
+                <span class="profile-detail-label">Section</span>
+                <span class="profile-detail-sep">:</span>
+                <span class="profile-detail-val">{{ student.section or 'Not set' }}</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Card 2: Academic Overview -->
+    <section class="profile-section-card" aria-label="Academic Overview">
+        <div class="profile-card-head">
+            <div class="profile-card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="color: #2563EB;" aria-hidden="true">
+                    <path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3zm-7 9.18V16c0 2.21 3.13 4 7 4s7-1.79 7-4v-3.82l-7 3.82-7-3.82z"/>
+                </svg>
+                <span>Academic Overview</span>
+            </div>
+        </div>
+
+        <div class="semester-highlight-box">
+            <div>
+                <div class="semester-lbl">Current Semester</div>
+                <div class="semester-val">{{ student.current_semester or student.academic_year or 'Not set' }}</div>
+            </div>
+            <a href="{{ url_for('main.student_calendar_page') }}" class="semester-cal-btn" title="Open Academic Calendar" aria-label="Open Academic Calendar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+            </a>
+        </div>
+
+        <div style="margin-top: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.45rem;">
+                <span style="font-size: 0.84rem; color: var(--navy-600); font-weight: 500;">Profile Completion</span>
+                <span style="font-size: 1.1rem; font-weight: 800; color: var(--navy-deep);">{{ profile_completion_pct }}%</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuenow="{{ profile_completion_pct }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-fill" style="width: {{ profile_completion_pct }}%;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border-light);">
+                <span style="font-size: 0.8rem; color: var(--text-muted);">
+                    Feed Interests: <strong>{{ student.interest_list|length }}</strong> selected
+                </span>
+                <button type="button" id="openInterestsModalBtn" class="dash-card-header-link" style="background: none; border: none; cursor: pointer; font-family: inherit;">
+                    Personalize →
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Card 3: Quick Actions -->
+    <section class="profile-section-card" aria-label="Quick Actions">
+        <div class="profile-card-head">
+            <div class="profile-card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="color: #2563EB;" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+                <span>Quick Actions</span>
+            </div>
+        </div>
+
+        <div class="quick-actions-stack">
+            <a href="{{ url_for('main.student_saved_page') }}" class="quick-action-link">
+                <span class="quick-action-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="color: #2563EB;" aria-hidden="true">
+                        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+                    </svg>
+                    <span>View Saved Notices</span>
+                </span>
+                <span aria-hidden="true">›</span>
+            </a>
+
+            <a href="{{ url_for('main.student_reminders_page') }}" class="quick-action-link">
+                <span class="quick-action-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="color: #2563EB;" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                    <span>Manage Reminders</span>
+                </span>
+                <span aria-hidden="true">›</span>
+            </a>
+
+            <a href="{{ url_for('main.student_settings_page') }}" class="quick-action-link">
+                <span class="quick-action-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                    <span>Account Settings</span>
+                </span>
+                <span aria-hidden="true">›</span>
+            </a>
+
+            <a href="{{ url_for('main.logout') }}" class="quick-action-link quick-action-danger">
+                <span class="quick-action-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                        <polyline points="16 17 21 12 16 7"/>
+                        <line x1="21" y1="12" x2="9" y2="12"/>
+                    </svg>
+                    <span>Logout</span>
+                </span>
+                <span aria-hidden="true">›</span>
+            </a>
+        </div>
+    </section>
+</div>
+
+<!-- Edit Profile Modal -->
+<div id="editProfileModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editProfileModalTitle">
+    <div class="modal-content" style="max-width: 560px;">
+        <div class="modal-header">
+            <h3 id="editProfileModalTitle" style="font-size: 1.15rem; font-weight: 700; color: var(--navy-deep);">Edit Profile Information</h3>
+            <button type="button" id="closeEditProfileModalBtn" class="modal-close-btn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form action="{{ url_for('main.update_student_profile_action') }}" method="POST" id="editProfileForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem;">
+                    <div class="form-group">
+                        <label for="profileFullName" class="form-label">Full Name *</label>
+                        <input type="text" id="profileFullName" name="full_name" class="form-control"
+                               value="{{ student.full_name }}" minlength="2" maxlength="120" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="profileStudentId" class="form-label">Register Number / USN</label>
+                        <input type="text" id="profileStudentId" name="student_id" class="form-control"
+                               value="{{ student.student_id or '' }}" maxlength="50" placeholder="e.g. 1SJ22CS001">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem;">
+                    <div class="form-group">
+                        <label for="profileDepartment" class="form-label">Department *</label>
+                        <input type="text" id="profileDepartment" name="department" class="form-control"
+                               value="{{ student.department or '' }}" minlength="2" maxlength="100" required
+                               placeholder="e.g. Computer Science">
+                    </div>
+                    <div class="form-group">
+                        <label for="profileYear" class="form-label">Academic Year *</label>
+                        <select id="profileYear" name="academic_year" class="form-control" required>
+                            {% set yr = student.academic_year or '' %}
+                            <option value="" disabled {% if not yr %}selected{% endif %}>Select Year</option>
+                            <option value="1st Year" {% if yr == '1st Year' %}selected{% endif %}>1st Year</option>
+                            <option value="2nd Year" {% if yr == '2nd Year' %}selected{% endif %}>2nd Year</option>
+                            <option value="3rd Year" {% if yr == '3rd Year' %}selected{% endif %}>3rd Year</option>
+                            <option value="4th Year" {% if yr == '4th Year' %}selected{% endif %}>4th Year</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.9rem;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="profileSemester" class="form-label">Current Semester</label>
+                        <input type="text" id="profileSemester" name="current_semester" class="form-control"
+                               value="{{ student.current_semester or '' }}" maxlength="50" placeholder="e.g. 5th Semester">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="profileSection" class="form-label">Section</label>
+                        <input type="text" id="profileSection" name="section" class="form-control"
+                               value="{{ student.section or '' }}" maxlength="20" placeholder="e.g. B">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="profilePhone" class="form-label">Phone</label>
+                        <input type="tel" id="profilePhone" name="phone" class="form-control"
+                               value="{{ student.phone or '' }}" maxlength="30" placeholder="+91 98765 43210">
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" id="cancelEditProfileBtn" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Feed Interests Personalization Modal -->
+<div id="editInterestsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editInterestsModalTitle">
+    <div class="modal-content" style="max-width: 560px;">
+        <div class="modal-header">
+            <h3 id="editInterestsModalTitle" style="font-size: 1.15rem; font-weight: 700; color: var(--navy-deep);">Notice Feed Personalization</h3>
+            <button type="button" id="closeInterestsModalBtn" class="modal-close-btn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.86rem; color: var(--text-muted); margin-bottom: 1rem;">
+                Select categories of interest. NoticeLens prioritizes matching circulars in your feed without hiding other notices.
+            </p>
+            <form action="{{ url_for('main.update_interests_action') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('main.student_profile_page') }}">
+
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin-bottom: 1.25rem;">
+                    {% for c in categories %}
+                        <label style="display: flex; align-items: center; gap: 0.5rem; background: #F8FAFC; border: 1px solid var(--border-soft); padding: 0.6rem 0.8rem; border-radius: 10px; cursor: pointer; font-size: 0.86rem; color: var(--navy-800);">
+                            <input type="checkbox" name="interests" value="{{ c.category_name }}"
+                                   {% if student and student.interest_list and c.category_name in student.interest_list %}checked{% endif %}
+                                   style="accent-color: var(--brand-blue);">
+                            <span>{{ c.category_name }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                    <button type="button" id="cancelInterestsBtn" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save Preferences</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const profileModal = document.getElementById("editProfileModal");
+        const openBtns = [document.getElementById("openEditProfileBtn"), document.getElementById("openEditProfileLinkBtn")];
+        const closeProfileBtns = [document.getElementById("closeEditProfileModalBtn"), document.getElementById("cancelEditProfileBtn")];
+
+        openBtns.forEach(btn => {
+            if (btn && profileModal) btn.addEventListener("click", () => profileModal.classList.add("active"));
+        });
+        closeProfileBtns.forEach(btn => {
+            if (btn && profileModal) btn.addEventListener("click", () => profileModal.classList.remove("active"));
+        });
+
+        const interestsModal = document.getElementById("editInterestsModal");
+        const openInterestsBtn = document.getElementById("openInterestsModalBtn");
+        const closeInterestsBtns = [document.getElementById("closeInterestsModalBtn"), document.getElementById("cancelInterestsBtn")];
+
+        if (openInterestsBtn && interestsModal) {
+            openInterestsBtn.addEventListener("click", () => interestsModal.classList.add("active"));
+        }
+        closeInterestsBtns.forEach(btn => {
+            if (btn && interestsModal) btn.addEventListener("click", () => interestsModal.classList.remove("active"));
+        });
+    })();
+</script>
+{% endblock %}
+

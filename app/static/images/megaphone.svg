@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="80" height="80" fill="none">
+  <!-- Blue Outline Megaphone -->
+  <path d="M52 28 L24 40 L16 40 C13.8 40 12 41.8 12 44 L12 56 C12 58.2 13.8 60 16 60 L24 60 L52 72 Z" 
+        stroke="#2563EB" stroke-width="3.5" stroke-linejoin="round" fill="#ffffff" fill-opacity="0.8"/>
+  <ellipse cx="52" cy="50" rx="4" ry="22" stroke="#2563EB" stroke-width="3.5" fill="#dbeafe"/>
+  <!-- Handle -->
+  <path d="M26 60 L30 76 C30.5 78 32.5 79 34.5 78.5 C36.5 78 37.5 76 37 74 L34 60" 
+        stroke="#2563EB" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#ffffff"/>
+  <!-- Sound Waves -->
+  <path d="M64 36 Q72 50 64 64" stroke="#2563EB" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M74 28 Q86 50 74 72" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M84 20 Q100 50 84 80" stroke="#93c5fd" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 4" fill="none"/>
+</svg>
+

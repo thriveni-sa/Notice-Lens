@@ -1,0 +1,96 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Calendar Schedule – Student Portal{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <h1 style="font-size: 1.5rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">College Events & Deadlines Calendar</h1>
+            <p style="font-size: 0.88rem; color: #64748B;">Verified timeline of academic exams, technical workshops, hackathons, and placement drives.</p>
+        </div>
+        <a href="{{ url_for('main.student_notices_page') }}" class="btn" style="background: #2563EB; color: white; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; text-decoration: none;">
+            ← Back to Notices
+        </a>
+    </div>
+
+    <!-- Deadlines Section -->
+    <div style="margin-bottom: 2.5rem;">
+        <h2 style="font-size: 1.15rem; font-weight: 700; color: #101D5A; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+            <span>⏳</span> Upcoming Submission Deadlines
+        </h2>
+
+        {% if upcoming_deadlines %}
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem;">
+                {% for n in upcoming_deadlines %}
+                    <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.15rem; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                                <span class="notice-pill-badge" style="background: #FEE2E2; color: #DC2626;">
+                                    Due: {{ n.deadline.strftime('%b %d, %Y') }}
+                                </span>
+                                <span style="font-size: 0.76rem; color: #64748B;">{{ n.category.category_name if n.category else 'Notice' }}</span>
+                            </div>
+                            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="font-size: 0.95rem; font-weight: 700; color: #101D5A; text-decoration: none; display: block; margin-bottom: 0.35rem;">
+                                {{ n.title }}
+                            </a>
+                            <div style="font-size: 0.78rem; color: #64748B;">🏛️ {{ n.department or 'Campus Wide' }}</div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid #E2E8F0;">
+                            <a href="{{ url_for('main.export_notice_ics', notice_id=n.id) }}" style="font-size: 0.78rem; font-weight: 600; color: #2563EB; text-decoration: none;">
+                                📥 Export .ICS Calendar
+                            </a>
+                            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="font-size: 0.78rem; font-weight: 600; color: #4338CA; text-decoration: none;">
+                                Details →
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="color: #64748B; font-size: 0.9rem;">No upcoming deadlines scheduled at this time.</p>
+        {% endif %}
+    </div>
+
+    <!-- Campus Events Section -->
+    <div>
+        <h2 style="font-size: 1.15rem; font-weight: 700; color: #101D5A; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+            <span>📅</span> Upcoming Events & Activities
+        </h2>
+
+        {% if upcoming_events %}
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem;">
+                {% for n in upcoming_events %}
+                    <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.15rem; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                                <span class="notice-pill-badge" style="background: #E6F0FF; color: #2563EB;">
+                                    Event: {{ n.event_date.strftime('%b %d, %Y') }}
+                                </span>
+                                <span style="font-size: 0.76rem; color: #64748B;">{{ n.category.category_name if n.category else 'Event' }}</span>
+                            </div>
+                            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="font-size: 0.95rem; font-weight: 700; color: #101D5A; text-decoration: none; display: block; margin-bottom: 0.35rem;">
+                                {{ n.title }}
+                            </a>
+                            <div style="font-size: 0.78rem; color: #64748B;">
+                                📍 {{ n.venue or 'SJC Institute of Technology Campus' }}
+                            </div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid #E2E8F0;">
+                            <a href="{{ url_for('main.export_notice_ics', notice_id=n.id) }}" style="font-size: 0.78rem; font-weight: 600; color: #2563EB; text-decoration: none;">
+                                📥 Export .ICS Calendar
+                            </a>
+                            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" style="font-size: 0.78rem; font-weight: 600; color: #4338CA; text-decoration: none;">
+                                Details →
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="color: #64748B; font-size: 0.9rem;">No upcoming campus events listed at this time.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

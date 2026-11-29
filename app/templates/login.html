@@ -42,7 +42,7 @@
             <div class="form-group">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
                     <label for="loginPassword" class="form-label" style="margin-bottom: 0;">Password</label>
-                    <a href="#" style="font-size: 0.82rem; color: var(--primary);">Forgot password?</a>
+                    <button type="button" id="openForgotPwModalBtn" onclick="document.getElementById('forgotPwModal').classList.add('active')" style="background: none; border: none; padding: 0; font-size: 0.82rem; color: var(--primary); cursor: pointer; font-weight: 500;">Forgot password?</button>
                 </div>
                 <input type="password" id="loginPassword" name="password" class="form-control" placeholder="••••••••••••" required>
             </div>
@@ -60,6 +60,25 @@
         <div style="margin-top: 2rem; text-align: center; border-top: 1px solid var(--border); padding-top: 1.5rem; font-size: 0.9rem; color: var(--text-muted);">
             Don't have an institutional account? 
             <a href="{{ url_for('main.register_page') }}" style="font-weight: 600; color: var(--primary);">Create Student Account</a>
+        </div>
+    </div>
+</div>
+
+<!-- Password Assistance Modal -->
+<div id="forgotPwModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="forgotPwTitle">
+    <div class="modal-content" style="max-width: 440px;">
+        <div class="modal-header">
+            <h3 id="forgotPwTitle" style="font-size: 1.1rem; font-weight: 700; color: var(--navy-900);">Password Recovery Guidance</h3>
+            <button type="button" class="modal-close-btn" onclick="document.getElementById('forgotPwModal').classList.remove('active')" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.9rem; color: var(--navy-700); line-height: 1.55; margin-bottom: 1rem;">
+                To protect campus accounts, password resets for existing accounts are handled by your institution's NoticeLens administrator.
+                Once signed in, you can change your password anytime from <strong>Account Settings</strong>.
+            </p>
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('forgotPwModal').classList.remove('active')">Got it</button>
+            </div>
         </div>
     </div>
 </div>

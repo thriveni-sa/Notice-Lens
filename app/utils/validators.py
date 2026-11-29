@@ -86,29 +86,37 @@ def validate_registration_data(data: Dict[str, Any]) -> Tuple[bool, Optional[str
     if len(cleaned_year) > 50:
         return False, "Academic year is too long.", {}
 
+    student_id = data.get("student_id") or data.get("usn", "")
+    cleaned_student_id = str(student_id).strip().upper() if student_id else None
+    if cleaned_student_id and len(cleaned_student_id) > 50:
+        return False, "Student ID/USN is too long.", {}
+
     cleaned_data = {
         "full_name": cleaned_name,
         "email": cleaned_email,
         "password": password,
         "department": cleaned_dept,
-        "academic_year": cleaned_year
+        "academic_year": cleaned_year,
+        "student_id": cleaned_student_id
     }
     return True, None, cleaned_data
 
 
 def validate_login_data(data: Dict[str, Any]) -> Tuple[bool, Optional[str], Dict[str, str]]:
     """Validate login form inputs on the backend."""
-    email = data.get("email", "")
+    raw_id = data.get("email") or data.get("student_id") or data.get("username", "")
     password = data.get("password", "")
 
-    if not email or not isinstance(email, str) or not email.strip():
-        return False, "Please enter your email address.", {}
+    if not raw_id or not isinstance(raw_id, str) or not raw_id.strip():
+        return False, "Please enter your email address or Student ID.", {}
 
     if not password or not isinstance(password, str):
         return False, "Please enter your password.", {}
 
+    cleaned_id = raw_id.strip()
     return True, None, {
-        "email": email.strip().lower(),
+        "email": cleaned_id.lower(),
+        "identifier": cleaned_id,
         "password": password
     }
 

@@ -6,6 +6,7 @@ document uploads, OCR processing, candidate review, and secure file delivery.
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
+from typing import Optional
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
     jsonify, current_app, flash, session, g, abort, send_from_directory
@@ -31,8 +32,8 @@ main_bp = Blueprint("main", __name__)
 
 
 def is_safe_redirect_url(target: str) -> bool:
-    """Ensure redirect target is a safe relative URL to prevent open-redirect vulnerabilities."""
-    if not target:
+    """Ensure redirect target is a safe relative or same-origin URL to prevent open redirects."""
+    if not target or "\\" in target or target.startswith("//"):
         return False
     ref_url = urlparse(request.host_url)
     test_url = urlparse(target)
@@ -60,33 +61,28 @@ def index():
 # Authentication Routes (Login, Register, Logout)
 # ---------------------------------------------------------------------------
 
-@main_bp.route("/login", methods=["GET"])
-def login_page():
-    """Render login page or redirect if user is already authenticated."""
-    if getattr(g, "current_user", None):
-        if g.current_user.is_admin:
-            return redirect(url_for("main.admin_dashboard"))
-        return redirect(url_for("main.student_dashboard"))
-
-    next_url = request.args.get("next", "")
-    return render_template("login.html", active_page="login", next_url=next_url)
-
-
-@main_bp.route("/login", methods=["POST"])
-def handle_login():
-    """Authenticate student or administrator credentials and establish secure session."""
+def _process_login(target_role: Optional[str] = None, template_name: str = "login.html"):
+    """Internal helper to authenticate student or admin credentials and establish secure session."""
     is_valid, err_msg, cleaned = validate_login_data(request.form)
     if not is_valid:
         flash(err_msg, "danger")
-        return render_template("login.html", active_page="login"), 400
+        return render_template(template_name, active_page="login", target_role=target_role), 400
 
-    email = cleaned["email"]
+    raw_id = cleaned.get("identifier") or cleaned["email"]
     password = cleaned["password"]
 
-    user = User.query.filter_by(email=email).first()
+    # Support login with either institutional email or student ID / USN
+    user = User.query.filter(
+        (User.email.ilike(raw_id)) | (User.student_id.ilike(raw_id))
+    ).first()
+
     if not user or not user.check_password(password):
         flash("Invalid email address or password. Please verify your credentials.", "danger")
-        return render_template("login.html", active_page="login"), 401
+        return render_template(template_name, active_page="login", target_role=target_role), 401
+
+    if target_role == "admin" and not user.is_admin:
+        flash("Access Denied: Administrative credentials are required to enter the Admin Command Center.", "danger")
+        return render_template(template_name, active_page="login", target_role=target_role), 403
 
     # Establish authenticated session
     session.clear()
@@ -115,6 +111,54 @@ def handle_login():
     return redirect(url_for("main.student_dashboard"))
 
 
+@main_bp.route("/login", methods=["GET"])
+def login_page():
+    """Render login page or redirect if user is already authenticated."""
+    if getattr(g, "current_user", None):
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+
+    next_url = request.args.get("next", "")
+    return render_template("login.html", active_page="login", next_url=next_url)
+
+
+@main_bp.route("/login", methods=["POST"])
+def handle_login():
+    """Authenticate student or administrator credentials and establish secure session."""
+    return _process_login(target_role=None, template_name="login.html")
+
+
+@main_bp.route("/login/student", methods=["GET", "POST"])
+def student_login_page():
+    """Dedicated Student Portal Login."""
+    if request.method == "POST":
+        return _process_login(target_role="student", template_name="login_student.html")
+
+    if getattr(g, "current_user", None):
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+
+    next_url = request.args.get("next", "")
+    return render_template("login_student.html", active_page="login_student", next_url=next_url, target_role="student")
+
+
+@main_bp.route("/login/admin", methods=["GET", "POST"])
+def admin_login_page():
+    """Dedicated Admin Command Center Login."""
+    if request.method == "POST":
+        return _process_login(target_role="admin", template_name="login_admin.html")
+
+    if getattr(g, "current_user", None):
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+
+    next_url = request.args.get("next", "")
+    return render_template("login_admin.html", active_page="login_admin", next_url=next_url, target_role="admin")
+
+
 @main_bp.route("/register", methods=["GET"])
 def register_page():
     """Render student registration form or redirect if already authenticated."""
@@ -140,6 +184,13 @@ def handle_register():
         flash("An account with this email address already exists. Please sign in or use another email.", "danger")
         return render_template("register.html", active_page="register"), 409
 
+    student_id = cleaned.get("student_id")
+    if student_id:
+        existing_id = User.query.filter(User.student_id.ilike(student_id)).first()
+        if existing_id:
+            flash("An account with this Student ID / USN already exists. Please verify your ID.", "danger")
+            return render_template("register.html", active_page="register"), 409
+
     try:
         new_student = User(
             full_name=cleaned["full_name"],
@@ -147,7 +198,8 @@ def handle_register():
             password=cleaned["password"],
             role=User.ROLE_STUDENT,
             department=cleaned["department"],
-            academic_year=cleaned["academic_year"]
+            academic_year=cleaned["academic_year"],
+            student_id=student_id
         )
         db.session.add(new_student)
         db.session.commit()
@@ -232,39 +284,54 @@ def student_dashboard():
 
     # Extract high-priority personalized recommendations (Score >= 10.0 or explicit match)
     all_published = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).all()
-    all_ranked = rank_notices_for_student(all_published, student)
+    has_active_filters = bool(search_query or selected_category or selected_department or event_filter or deadline_filter)
+    filtered_ids = {n.id for n in filtered_notices}
+    rec_pool = filtered_notices if has_active_filters else all_published
+    all_ranked = rank_notices_for_student(rec_pool, student)
     recommended_items = [item for item in all_ranked if item["is_recommended"]][:4]
 
     # Automatically evaluate pending reminders & approaching deadline alerts
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     notification_service.generate_reminders_and_alerts(now=now)
 
-    # Dedicated upcoming deadlines with countdown metrics
-    upcoming_deadlines_query = Notice.query.filter(
+    # Dedicated upcoming deadlines within 14-day window with countdown metrics
+    window_end = now + timedelta(days=14)
+    deadlines_q = Notice.query.filter(
         Notice.status == Notice.STATUS_PUBLISHED,
         Notice.deadline.isnot(None),
-        Notice.deadline >= now
-    ).order_by(Notice.deadline.asc()).limit(8).all()
+        Notice.deadline >= now,
+        Notice.deadline <= window_end
+    )
+    if has_active_filters:
+        if filtered_ids:
+            deadlines_q = deadlines_q.filter(Notice.id.in_(filtered_ids))
+        else:
+            deadlines_q = deadlines_q.filter(Notice.id == -1)
+
+    upcoming_deadlines_query = deadlines_q.order_by(Notice.deadline.asc()).limit(8).all()
 
     upcoming_deadlines_data = []
     for d_notice in upcoming_deadlines_query:
         d_naive = d_notice.deadline.replace(tzinfo=None) if d_notice.deadline.tzinfo else d_notice.deadline
         diff = d_naive - now
         days_left = diff.days
-        hours_left = max(0, int(diff.total_seconds() // 3600))
+        hours_left = max(1, int(diff.total_seconds() // 3600))
 
-        if days_left <= 1:
+        if hours_left < 24:
             urgency = "critical"
-            badge_label = "Due Within 24h"
+            badge_label = f"{hours_left}h left"
+        elif days_left == 1:
+            urgency = "critical"
+            badge_label = "1 day left"
         elif days_left <= 3:
             urgency = "urgent"
-            badge_label = f"{days_left} Days Left"
+            badge_label = f"{days_left} days left"
         elif days_left <= 7:
             urgency = "approaching"
-            badge_label = f"{days_left} Days Left"
+            badge_label = f"{days_left} days left"
         else:
             urgency = "normal"
-            badge_label = f"{days_left} Days Left"
+            badge_label = f"{days_left} days left"
 
         upcoming_deadlines_data.append({
             "notice": d_notice,
@@ -281,13 +348,25 @@ def student_dashboard():
     student_notifications = notification_service.get_user_notifications(student.id, unread_only=False, limit=10)
 
     # Upcoming campus events
-    upcoming_events = Notice.query.filter(
+    events_q = Notice.query.filter(
         Notice.status == Notice.STATUS_PUBLISHED,
         Notice.event_date.isnot(None),
         Notice.event_date >= now
-    ).order_by(Notice.event_date.asc()).limit(5).all()
+    )
+    if has_active_filters:
+        if filtered_ids:
+            events_q = events_q.filter(Notice.id.in_(filtered_ids))
+        else:
+            events_q = events_q.filter(Notice.id == -1)
+    upcoming_events = events_q.order_by(Notice.event_date.asc()).limit(5).all()
 
-    # Calculate statistics
+    # Calculate real database statistics
+    week_ago = now - timedelta(days=7)
+    recent_cutoff = now - timedelta(days=3)
+    new_this_week = sum(
+        1 for n in all_published
+        if n.created_at and (n.created_at.replace(tzinfo=None) if n.created_at.tzinfo else n.created_at) >= week_ago
+    )
     upcoming_deadlines_count = sum(
         1 for n in all_published
         if n.deadline and (now <= (n.deadline.replace(tzinfo=None) if n.deadline.tzinfo else n.deadline) <= now + timedelta(days=7))
@@ -295,10 +374,13 @@ def student_dashboard():
 
     stats = {
         "total_notices": len(all_published),
+        "new_this_week": new_this_week,
         "upcoming_deadlines": upcoming_deadlines_count,
         "saved_count": len(saved_records),
         "recommended_count": len(recommended_items),
-        "categories_count": len(categories)
+        "categories_count": len(categories),
+        "notifications_count": len(student_notifications),
+        "unread_notifications": student.unread_notification_count
     }
 
     return render_template(
@@ -318,6 +400,8 @@ def student_dashboard():
         saved_notices=saved_records,
         saved_notice_ids=saved_notice_ids,
         stats=stats,
+        recent_cutoff=recent_cutoff,
+        has_active_filters=has_active_filters,
         search_query=search_query,
         selected_category=selected_category,
         selected_department=selected_department,
@@ -328,22 +412,112 @@ def student_dashboard():
     )
 
 
+def _compute_admin_analytics(notices: list, analytics_range: str, now: Optional[datetime] = None) -> dict:
+    """Compute real database category breakdown and donut chart data for the requested timeframe."""
+    from collections import Counter
+
+    if now is None:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    range_clean = (analytics_range or "6m").strip().lower()
+    if range_clean not in {"30d", "6m", "all"}:
+        range_clean = "6m"
+
+    if range_clean == "30d":
+        range_cutoff = now - timedelta(days=30)
+    elif range_clean == "6m":
+        range_cutoff = now - timedelta(days=180)
+    else:
+        range_cutoff = None
+
+    scoped_notices = [
+        n for n in notices
+        if not range_cutoff
+        or (n.created_at and (n.created_at.replace(tzinfo=None) if n.created_at.tzinfo else n.created_at) >= range_cutoff)
+    ]
+
+    palette = ["#2563EB", "#A855F7", "#10B981", "#F59E0B"]
+    cat_counts = Counter(n.category.category_name if n.category else "Uncategorized" for n in scoped_notices)
+    sorted_cats = cat_counts.most_common()
+
+    analytics_total = len(scoped_notices)
+    analytics_items = []
+    if analytics_total > 0:
+        if len(sorted_cats) > 4:
+            top_three = sorted_cats[:3]
+            others_count = sum(cnt for _, cnt in sorted_cats[3:])
+            grouped = top_three + [("Others", others_count)]
+        else:
+            grouped = sorted_cats
+
+        running_pct = 0
+        stops = []
+        for idx, (cat_label, cnt) in enumerate(grouped):
+            if idx == len(grouped) - 1:
+                pct = max(0, 100 - running_pct)
+            else:
+                pct = int(round((cnt / analytics_total) * 100))
+            start_pct = running_pct
+            running_pct = min(100, running_pct + pct)
+            color = palette[idx % len(palette)]
+            stops.append(f"{color} {start_pct}% {running_pct}%")
+            analytics_items.append({
+                "name": cat_label,
+                "count": cnt,
+                "pct": pct,
+                "color": color,
+            })
+        donut_gradient = f"conic-gradient({', '.join(stops)})"
+        top_category = sorted_cats[0][0]
+        top_pct = int(round((sorted_cats[0][1] / analytics_total) * 100))
+    else:
+        donut_gradient = "#E2E8F0"
+        top_category = None
+        top_pct = 0
+
+    return {
+        "total": analytics_total,
+        "range": range_clean,
+        "segments": analytics_items,
+        "donut_gradient": donut_gradient,
+        "top_category": top_category,
+        "top_pct": top_pct,
+    }
+
+
 @main_bp.route("/admin/dashboard")
 @admin_required
 def admin_dashboard():
-    """Render the Administrative Command Center (Protected exclusively for administrators)."""
+    """Render the Administrative Command Center with real DB metrics and analytics."""
     admin = g.current_user
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     notices = Notice.query.order_by(Notice.created_at.desc()).all()
     categories = Category.query.order_by(Category.category_name.asc()).all()
 
     published_count = sum(1 for n in notices if n.status == Notice.STATUS_PUBLISHED)
     draft_count = sum(1 for n in notices if n.status == Notice.STATUS_DRAFT)
+    archived_count = sum(1 for n in notices if n.status == Notice.STATUS_ARCHIVED)
+    upcoming_events_count = sum(
+        1 for n in notices
+        if n.status == Notice.STATUS_PUBLISHED
+        and n.event_date
+        and (n.event_date.replace(tzinfo=None) if n.event_date.tzinfo else n.event_date) >= now
+    )
+    total_students = User.query.filter_by(role=User.ROLE_STUDENT).count()
+
+    analytics_range = request.args.get("range", "6m").strip().lower()
+    analytics = _compute_admin_analytics(notices, analytics_range, now=now)
 
     stats = {
         "total_notices": len(notices),
         "published_count": published_count,
-        "draft_count": draft_count
+        "draft_count": draft_count,
+        "archived_count": archived_count,
+        "upcoming_events_count": upcoming_events_count,
+        "total_students": total_students,
     }
+
+    max_upload_mb = int(current_app.config.get("MAX_CONTENT_LENGTH", 16 * 1024 * 1024) // (1024 * 1024))
 
     return render_template(
         "admin_dashboard.html",
@@ -352,19 +526,1123 @@ def admin_dashboard():
         admin=admin,
         notices=notices,
         categories=categories,
-        stats=stats
+        stats=stats,
+        analytics=analytics,
+        max_upload_mb=max_upload_mb,
     )
+
+
+@main_bp.route("/api/admin/analytics", methods=["GET"])
+@admin_required
+def admin_analytics_api():
+    """Return real-time DB notice category analytics for the selected date range."""
+    analytics_range = request.args.get("range", "6m").strip().lower()
+    notices = Notice.query.order_by(Notice.created_at.desc()).all()
+    analytics = _compute_admin_analytics(notices, analytics_range)
+    return jsonify({"success": True, "analytics": analytics}), 200
+
+
+# ---------------------------------------------------------------------------
+# Student Secondary Pages
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/student/notices")
+@login_required
+def student_notices_page():
+    """Student portal: All notices with category pills, search, sort, and pagination."""
+    student = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    search_query = request.args.get("q", "").strip()
+    selected_category = request.args.get("category", "").strip()
+    selected_department = request.args.get("department", "").strip()
+    event_filter = request.args.get("event_filter", "").strip()
+    deadline_filter = request.args.get("deadline_filter", "").strip()
+    sort_by = request.args.get("sort_by", "recent").strip()
+    page = request.args.get("page", 1, type=int) or 1
+    per_page = 5
+
+    # Normalize 'Events' shortcut to seeded 'College Events' if needed
+    effective_category = selected_category
+    if effective_category and effective_category.lower() == "events":
+        has_events = any(c.category_name.lower() == "events" for c in categories)
+        if not has_events:
+            effective_category = "College Events"
+
+    saved_records = SavedNotice.query.filter_by(user_id=student.id).all()
+    saved_notice_ids = {s.notice_id for s in saved_records}
+
+    all_matching = data_access.search_and_filter_notices(
+        query_str=search_query,
+        category_name=effective_category if effective_category and effective_category.lower() != "all" else None,
+        department=selected_department if selected_department and selected_department.lower() != "all" else None,
+        event_date_filter=event_filter,
+        deadline_filter=deadline_filter,
+        sort_by=sort_by,
+        status=Notice.STATUS_PUBLISHED
+    )
+
+    total_count = len(all_matching)
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    page = max(1, min(page, total_pages))
+    start_idx = (page - 1) * per_page
+    notices = all_matching[start_idx:start_idx + per_page]
+
+    return render_template(
+        "student_notices.html",
+        active_page="student_notices",
+        student=student,
+        notices=notices,
+        categories=categories,
+        saved_notice_ids=saved_notice_ids,
+        search_query=search_query,
+        selected_category=selected_category,
+        effective_category=effective_category,
+        selected_department=selected_department,
+        event_filter=event_filter,
+        deadline_filter=deadline_filter,
+        sort_by=sort_by,
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count
+    )
+
+
+@main_bp.route("/student/saved")
+@login_required
+def student_saved_page():
+    """Student portal: Saved / Bookmarked notices with search, sort, and pagination."""
+    from sqlalchemy import or_
+
+    student = g.current_user
+    search_query = request.args.get("q", "").strip()
+    sort_by = request.args.get("sort_by", "newest").strip()
+    page = request.args.get("page", 1, type=int) or 1
+    per_page = 4
+
+    base_query = (
+        SavedNotice.query
+        .join(Notice, SavedNotice.notice_id == Notice.id)
+        .outerjoin(Category, Notice.category_id == Category.id)
+        .filter(
+            SavedNotice.user_id == student.id,
+            Notice.status == Notice.STATUS_PUBLISHED
+        )
+    )
+
+    total_saved_count = base_query.count()
+
+    filtered_query = base_query
+    if search_query:
+        term = f"%{search_query}%"
+        filtered_query = filtered_query.filter(
+            or_(
+                Notice.title.ilike(term),
+                Notice.description.ilike(term),
+                Notice.extracted_text.ilike(term),
+                Notice.department.ilike(term),
+                Category.category_name.ilike(term)
+            )
+        )
+
+    if sort_by == "oldest":
+        filtered_query = filtered_query.order_by(SavedNotice.saved_at.asc())
+    elif sort_by == "deadline":
+        filtered_query = filtered_query.order_by(Notice.deadline.asc().nullslast(), SavedNotice.saved_at.desc())
+    elif sort_by == "title":
+        filtered_query = filtered_query.order_by(Notice.title.asc())
+    else:
+        sort_by = "newest"
+        filtered_query = filtered_query.order_by(SavedNotice.saved_at.desc())
+
+    filtered_count = filtered_query.count()
+    total_pages = max(1, (filtered_count + per_page - 1) // per_page)
+    page = max(1, min(page, total_pages))
+
+    saved_records = (
+        filtered_query
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+        .all()
+    )
+    saved_notices = [s.notice for s in saved_records if s.notice]
+    saved_notice_ids = {s.notice_id for s in saved_records}
+
+    return render_template(
+        "student_saved.html",
+        active_page="student_saved",
+        student=student,
+        saved_notices=saved_notices,
+        saved_records=saved_records,
+        saved_notice_ids=saved_notice_ids,
+        total_saved_count=total_saved_count,
+        filtered_count=filtered_count,
+        search_query=search_query,
+        sort_by=sort_by,
+        page=page,
+        total_pages=total_pages
+    )
+
+
+@main_bp.route("/student/categories")
+@login_required
+def student_categories_page():
+    """Student portal: Browse all institutional notice categories with live published counts."""
+    from sqlalchemy import func
+
+    student = g.current_user
+    categories = Category.query.all()
+
+    # Count only published notices per category directly from the database
+    count_rows = (
+        db.session.query(Notice.category_id, func.count(Notice.id))
+        .filter(Notice.status == Notice.STATUS_PUBLISHED)
+        .group_by(Notice.category_id)
+        .all()
+    )
+    count_map = {cat_id: cnt for cat_id, cnt in count_rows}
+
+    preferred_order = [
+        "Examinations",
+        "Workshops",
+        "Internships",
+        "Placements",
+        "College Events",
+        "Hackathons",
+        "Scholarships",
+        "Academic Announcements",
+        "Other",
+    ]
+    order_index = {name.lower(): idx for idx, name in enumerate(preferred_order)}
+    categories_sorted = sorted(
+        categories,
+        key=lambda c: (order_index.get(c.category_name.lower(), 99), c.category_name.lower())
+    )
+
+    category_items = [
+        {
+            "category": cat,
+            "published_count": count_map.get(cat.id, 0)
+        }
+        for cat in categories_sorted
+    ]
+
+    return render_template(
+        "student_categories.html",
+        active_page="student_categories",
+        student=student,
+        category_items=category_items
+    )
+
+
+@main_bp.route("/student/reminders")
+@login_required
+def student_reminders_page():
+    """Student portal: Manage deadline, notice, and event reminders grouped by type."""
+    from sqlalchemy import or_
+
+    student = g.current_user
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    reminders = (
+        ReminderSetting.query
+        .filter_by(user_id=student.id)
+        .order_by(ReminderSetting.reminder_date.asc())
+        .all()
+    )
+
+    notice_reminders = []
+    deadline_reminders = []
+    event_reminders = []
+
+    for r in reminders:
+        notice = r.notice
+        if not notice:
+            continue
+
+        target_dt = notice.deadline or notice.event_date or r.reminder_date
+        target_naive = target_dt.replace(tzinfo=None) if target_dt and target_dt.tzinfo else target_dt
+        diff = (target_naive - now) if target_naive else timedelta(0)
+
+        if not r.is_enabled:
+            urgency = "muted"
+            badge_label = "Muted"
+        elif diff.total_seconds() <= 0:
+            urgency = "critical"
+            badge_label = "Due Now"
+        elif diff.days == 0:
+            hours_left = max(1, int(diff.total_seconds() // 3600))
+            urgency = "critical"
+            badge_label = f"{hours_left}h left"
+        elif diff.days == 1:
+            urgency = "critical"
+            badge_label = "1 day left"
+        elif diff.days <= 3:
+            urgency = "urgent"
+            badge_label = f"{diff.days} days left"
+        else:
+            urgency = "normal"
+            badge_label = f"{diff.days} days left"
+
+        entry = {
+            "reminder": r,
+            "notice": notice,
+            "due_date": target_naive,
+            "urgency": urgency,
+            "badge_label": badge_label,
+        }
+
+        if notice.deadline:
+            deadline_reminders.append(entry)
+        elif notice.event_date:
+            event_reminders.append(entry)
+        else:
+            notice_reminders.append(entry)
+
+    # Published notices eligible for new reminder scheduling
+    available_notices = (
+        Notice.query
+        .filter(
+            Notice.status == Notice.STATUS_PUBLISHED,
+            or_(Notice.deadline >= now, Notice.event_date >= now)
+        )
+        .order_by(Notice.deadline.asc().nullslast(), Notice.event_date.asc().nullslast())
+        .limit(25)
+        .all()
+    )
+
+    return render_template(
+        "student_reminders.html",
+        active_page="student_reminders",
+        student=student,
+        reminders=reminders,
+        notice_reminders=notice_reminders,
+        deadline_reminders=deadline_reminders,
+        event_reminders=event_reminders,
+        available_notices=available_notices,
+    )
+
+
+@main_bp.route("/student/calendar")
+@login_required
+def student_calendar_page():
+    """Student portal: Visual calendar and upcoming deadlines schedule."""
+    student = g.current_user
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    upcoming_events = Notice.query.filter(
+        Notice.status == Notice.STATUS_PUBLISHED,
+        Notice.event_date.isnot(None),
+        Notice.event_date >= now
+    ).order_by(Notice.event_date.asc()).all()
+
+    upcoming_deadlines = Notice.query.filter(
+        Notice.status == Notice.STATUS_PUBLISHED,
+        Notice.deadline.isnot(None),
+        Notice.deadline >= now
+    ).order_by(Notice.deadline.asc()).all()
+
+    return render_template(
+        "student_calendar.html",
+        active_page="student_calendar",
+        student=student,
+        upcoming_events=upcoming_events,
+        upcoming_deadlines=upcoming_deadlines
+    )
+
+
+@main_bp.route("/student/profile", methods=["GET"])
+@login_required
+def student_profile_page():
+    """Student portal: Profile overview, real quick stats, and academic info."""
+    student = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+
+    quick_stats = {
+        "total_notices": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).count(),
+        "saved_notices": SavedNotice.query.filter_by(user_id=student.id).count(),
+        "reminders": ReminderSetting.query.filter_by(user_id=student.id, is_enabled=True).count(),
+    }
+
+    tracked_fields = [
+        student.full_name,
+        student.email,
+        student.student_id,
+        student.department,
+        student.academic_year,
+        student.phone,
+        student.section,
+        student.current_semester,
+        student.interests,
+    ]
+    filled_count = sum(1 for val in tracked_fields if val and str(val).strip())
+    profile_completion_pct = int(round((filled_count / len(tracked_fields)) * 100))
+
+    return render_template(
+        "student_profile.html",
+        active_page="student_profile",
+        student=student,
+        categories=categories,
+        quick_stats=quick_stats,
+        profile_completion_pct=profile_completion_pct,
+    )
+
+
+@main_bp.route("/student/profile", methods=["POST"])
+@login_required
+def update_student_profile_action():
+    """Validate and persist student profile updates."""
+    import re
+
+    student = g.current_user
+    full_name = request.form.get("full_name", "").strip()
+    student_id = request.form.get("student_id", "").strip().upper() or None
+    department = request.form.get("department", "").strip()
+    academic_year = request.form.get("academic_year", "").strip()
+    phone = request.form.get("phone", "").strip() or None
+    section = request.form.get("section", "").strip().upper() or None
+    current_semester = request.form.get("current_semester", "").strip() or None
+
+    if len(full_name) < 2 or len(full_name) > 120:
+        flash("Full name must be between 2 and 120 characters.", "danger")
+        return redirect(url_for("main.student_profile_page"))
+
+    if len(department) < 2 or len(department) > 100:
+        flash("Please select or enter a valid department.", "danger")
+        return redirect(url_for("main.student_profile_page"))
+
+    if len(academic_year) < 2 or len(academic_year) > 50:
+        flash("Please select a valid academic year.", "danger")
+        return redirect(url_for("main.student_profile_page"))
+
+    if student_id:
+        if len(student_id) > 50:
+            flash("Register Number / USN cannot exceed 50 characters.", "danger")
+            return redirect(url_for("main.student_profile_page"))
+        conflict = User.query.filter(
+            User.student_id.ilike(student_id),
+            User.id != student.id
+        ).first()
+        if conflict:
+            flash("That Register Number / USN is already assigned to another account.", "danger")
+            return redirect(url_for("main.student_profile_page"))
+
+    if phone:
+        if len(phone) > 30 or not re.match(r"^[+\d][\d\s\-()]{6,25}$", phone):
+            flash("Please enter a valid phone number (e.g. +91 98765 43210).", "danger")
+            return redirect(url_for("main.student_profile_page"))
+
+    if section and len(section) > 20:
+        flash("Section cannot exceed 20 characters.", "danger")
+        return redirect(url_for("main.student_profile_page"))
+
+    if current_semester and len(current_semester) > 50:
+        flash("Current semester cannot exceed 50 characters.", "danger")
+        return redirect(url_for("main.student_profile_page"))
+
+    try:
+        student.full_name = full_name
+        student.student_id = student_id
+        student.department = department
+        student.academic_year = academic_year
+        student.phone = phone
+        student.section = section
+        student.current_semester = current_semester
+        db.session.commit()
+        session["user_name"] = student.full_name
+        flash("Your profile information has been updated.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Profile update error for user %s: %s", student.id, exc)
+        flash("Unable to update profile due to a database error.", "danger")
+
+    return redirect(url_for("main.student_profile_page"))
+
+
+def _change_user_password(user: User, redirect_endpoint: str):
+    """Shared password update handler with current-password verification and validation."""
+    from app.utils.validators import validate_password
+
+    current_pw = request.form.get("current_password", "")
+    new_pw = request.form.get("new_password", "")
+    confirm_pw = request.form.get("confirm_password", "")
+
+    if not user.check_password(current_pw):
+        flash("Current password is incorrect.", "danger")
+        return redirect(url_for(redirect_endpoint))
+
+    pw_ok, pw_err = validate_password(new_pw)
+    if not pw_ok:
+        flash(pw_err, "danger")
+        return redirect(url_for(redirect_endpoint))
+
+    if new_pw != confirm_pw:
+        flash("New password and confirmation do not match.", "danger")
+        return redirect(url_for(redirect_endpoint))
+
+    try:
+        user.set_password(new_pw)
+        db.session.commit()
+        flash("Your password has been updated securely.", "success")
+    except (ValueError, SQLAlchemyError) as exc:
+        db.session.rollback()
+        current_app.logger.error("Password change error for user %s: %s", user.id, exc)
+        flash("Unable to update password. Please verify your inputs.", "danger")
+
+    return redirect(url_for(redirect_endpoint))
+
+
+@main_bp.route("/student/settings")
+@login_required
+def student_settings_page():
+    """Student portal: Notification preferences and account settings."""
+    student = g.current_user
+    return render_template(
+        "student_settings.html",
+        active_page="student_settings",
+        student=student
+    )
+
+
+@main_bp.route("/student/settings", methods=["POST"])
+@login_required
+def update_student_settings_action():
+    """Persist student alert channel preferences."""
+    student = g.current_user
+    in_app_enabled = request.form.get("in_app_alerts_enabled") in ("on", "true", "1", "yes")
+    email_enabled = request.form.get("email_notifications_enabled") in ("on", "true", "1", "yes")
+
+    try:
+        student.in_app_alerts_enabled = in_app_enabled
+        student.email_notifications_enabled = email_enabled
+        db.session.commit()
+        flash("Notification channel preferences saved.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Student settings update failed for %s: %s", student.id, exc)
+        flash("Unable to save settings due to a database error.", "danger")
+
+    return redirect(url_for("main.student_settings_page"))
+
+
+@main_bp.route("/student/settings/password", methods=["POST"])
+@login_required
+def update_student_password_action():
+    """Verify current password and update student credentials."""
+    return _change_user_password(g.current_user, "main.student_settings_page")
+
+
+# ---------------------------------------------------------------------------
+# Admin Secondary Pages
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/admin/upload")
+@admin_required
+def admin_upload_page():
+    """Admin Command Center: Notice upload and OCR ingestion."""
+    admin = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    max_upload_mb = int(current_app.config.get("MAX_CONTENT_LENGTH", 16 * 1024 * 1024) // (1024 * 1024))
+    return render_template(
+        "admin_upload.html",
+        active_page="admin_upload",
+        admin=admin,
+        categories=categories,
+        max_upload_mb=max_upload_mb,
+    )
+
+
+def _query_admin_filtered_notices(categories: list):
+    """Shared admin notice search, category normalization, status, and date-range query helper."""
+    from sqlalchemy import or_
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    search_query = request.args.get("q", "").strip()
+    status_filter = request.args.get("status", "").strip().lower()
+    selected_category = request.args.get("category", "").strip()
+    date_range = request.args.get("date_range", "").strip().lower()
+
+    if status_filter == "active":
+        status_filter = Notice.STATUS_PUBLISHED
+    elif status_filter and status_filter not in Notice.VALID_STATUSES:
+        status_filter = ""
+
+    effective_category = selected_category
+    if effective_category:
+        low = effective_category.lower()
+        existing_lower = {c.category_name.lower() for c in categories}
+        if low == "events" and "events" not in existing_lower and "college events" in existing_lower:
+            effective_category = "College Events"
+        elif low == "others" and "others" not in existing_lower and "other" in existing_lower:
+            effective_category = "Other"
+        elif low == "academic" and "academic" not in existing_lower and "academic announcements" in existing_lower:
+            effective_category = "Academic Announcements"
+
+    query = Notice.query.outerjoin(Category, Notice.category_id == Category.id)
+    if search_query:
+        term = f"%{search_query}%"
+        query = query.filter(
+            or_(
+                Notice.title.ilike(term),
+                Notice.description.ilike(term),
+                Notice.extracted_text.ilike(term),
+                Notice.department.ilike(term),
+                Notice.venue.ilike(term),
+                Category.category_name.ilike(term),
+            )
+        )
+    if status_filter:
+        query = query.filter(Notice.status == status_filter)
+    if effective_category and effective_category.lower() != "all":
+        query = query.filter(Category.category_name.ilike(effective_category))
+
+    if date_range == "today":
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        query = query.filter(Notice.created_at >= today_start)
+    elif date_range == "7d":
+        query = query.filter(Notice.created_at >= now - timedelta(days=7))
+    elif date_range == "30d":
+        query = query.filter(Notice.created_at >= now - timedelta(days=30))
+    elif date_range == "6m":
+        query = query.filter(Notice.created_at >= now - timedelta(days=180))
+
+    notices = query.order_by(Notice.created_at.desc()).all()
+    return {
+        "notices": notices,
+        "search_query": search_query,
+        "status_filter": status_filter,
+        "selected_category": selected_category,
+        "effective_category": effective_category,
+        "date_range": date_range,
+    }
+
+
+@main_bp.route("/admin/notices/all")
+@admin_required
+def admin_all_notices_page():
+    """Admin Command Center: All Notices directory with filters and pagination."""
+    admin = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    res = _query_admin_filtered_notices(categories)
+
+    per_page = 6
+    page = request.args.get("page", 1, type=int) or 1
+    total_count = len(res["notices"])
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    page = max(1, min(page, total_pages))
+    start_idx = (page - 1) * per_page
+    paged_notices = res["notices"][start_idx:start_idx + per_page]
+
+    return render_template(
+        "admin_all_notices.html",
+        active_page="admin_all_notices",
+        admin=admin,
+        notices=paged_notices,
+        categories=categories,
+        search_query=res["search_query"],
+        status_filter=res["status_filter"],
+        selected_category=res["selected_category"],
+        effective_category=res["effective_category"],
+        date_range=res["date_range"],
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count,
+        start_num=start_idx + 1 if total_count > 0 else 0,
+        end_num=min(start_idx + len(paged_notices), total_count),
+    )
+
+
+@main_bp.route("/admin/notices")
+@admin_required
+def admin_notices_page():
+    """Admin Command Center: Create, update, and manage all notices."""
+    admin = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    res = _query_admin_filtered_notices(categories)
+
+    per_page = 5
+    page = request.args.get("page", 1, type=int) or 1
+    total_count = len(res["notices"])
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    page = max(1, min(page, total_pages))
+    start_idx = (page - 1) * per_page
+    paged_notices = res["notices"][start_idx:start_idx + per_page]
+
+    edit_id = request.args.get("edit", type=int)
+    edit_notice = db.session.get(Notice, edit_id) if edit_id else None
+    max_upload_mb = int(current_app.config.get("MAX_CONTENT_LENGTH", 16 * 1024 * 1024) // (1024 * 1024))
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    return render_template(
+        "admin_notices.html",
+        active_page="admin_notices",
+        admin=admin,
+        notices=paged_notices,
+        categories=categories,
+        search_query=res["search_query"],
+        status_filter=res["status_filter"],
+        selected_category=res["selected_category"],
+        effective_category=res["effective_category"],
+        date_range=res["date_range"],
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count,
+        start_num=start_idx + 1 if total_count > 0 else 0,
+        end_num=min(start_idx + len(paged_notices), total_count),
+        edit_notice=edit_notice,
+        max_upload_mb=max_upload_mb,
+        today_str=today_str,
+    )
+
+
+def _parse_manage_notice_form(require_content_when_no_file: bool = True, has_file: bool = False):
+    """Validate and parse Manage Notices Add/Edit form fields."""
+    title = request.form.get("title", "").strip()
+    category_id = request.form.get("category_id", type=int)
+    raw_status = request.form.get("status", Notice.STATUS_PUBLISHED).strip().lower()
+    publish_date_str = request.form.get("publish_date", "").strip()
+    description = request.form.get("description", "").strip()
+
+    if len(title) < 2 or len(title) > 255:
+        return None, "Notice title must be between 2 and 255 characters."
+
+    cat = db.session.get(Category, category_id) if category_id else None
+    if not cat:
+        return None, "Please select a valid notice category."
+
+    status_val = Notice.STATUS_PUBLISHED if raw_status == "active" else raw_status
+    if status_val not in Notice.VALID_STATUSES:
+        return None, "Invalid notice status selected."
+
+    if not publish_date_str:
+        return None, "Please select a publish / circular date."
+    try:
+        publish_dt = datetime.strptime(publish_date_str, "%Y-%m-%d")
+    except ValueError:
+        return None, "Invalid date format. Please use YYYY-MM-DD."
+
+    if require_content_when_no_file and not has_file and len(description) < 3:
+        return None, "Notice content is required (or attach a document file for OCR extraction)."
+
+    return {
+        "title": title,
+        "category_id": cat.id,
+        "status": status_val,
+        "event_date": publish_dt,
+        "description": description or None,
+    }, None
+
+
+@main_bp.route("/admin/notices/manual", methods=["POST"])
+@admin_required
+def create_manual_notice_action():
+    """Create a notice from Manage Notices with optional attachment OCR extraction."""
+    admin = g.current_user
+    uploaded_file = request.files.get("notice_file") or request.files.get("file")
+    has_file = bool(uploaded_file and uploaded_file.filename and uploaded_file.filename.strip())
+
+    cleaned, err = _parse_manage_notice_form(require_content_when_no_file=True, has_file=has_file)
+    if err:
+        flash(err, "danger")
+        return redirect(url_for("main.admin_notices_page"))
+
+    ingest = None
+    if has_file:
+        ingest, file_err = _ingest_uploaded_notice_file(uploaded_file)
+        if file_err:
+            flash(file_err, "danger")
+            return redirect(url_for("main.admin_notices_page"))
+
+    extracted_text = ingest["extracted_text"] if ingest else None
+    description = cleaned["description"] or (extracted_text[:400] if extracted_text else None)
+    if not description and not extracted_text:
+        if ingest and ingest.get("stored_filename"):
+            (Path(current_app.config["UPLOAD_FOLDER"]) / ingest["stored_filename"]).unlink(missing_ok=True)
+        flash("Notice content could not be extracted; please enter notice details manually.", "danger")
+        return redirect(url_for("main.admin_notices_page"))
+
+    metadata = ingest.get("metadata", {}) if ingest else {}
+    # Preserve OCR review safety: if uploaded document contains extracted deadlines and status wasn't already draft,
+    # stage in DRAFT when unverified deadlines are detected unless admin entered explicit text review.
+    final_status = cleaned["status"]
+    redirect_to_review = False
+    if has_file and metadata.get("deadline") and final_status == Notice.STATUS_PUBLISHED:
+        final_status = Notice.STATUS_DRAFT
+        redirect_to_review = True
+
+    notice = Notice(
+        title=cleaned["title"],
+        description=description,
+        original_filename=ingest["original_filename"] if ingest else None,
+        stored_filename=ingest["stored_filename"] if ingest else None,
+        file_type=ingest["file_type"] if ingest else None,
+        extracted_text=extracted_text,
+        event_date=cleaned["event_date"],
+        deadline=metadata.get("deadline"),
+        venue=metadata.get("venue"),
+        department=metadata.get("department"),
+        eligibility=metadata.get("eligibility"),
+        category_id=cleaned["category_id"],
+        status=final_status,
+        uploaded_by=admin.id,
+    )
+
+    try:
+        db.session.add(notice)
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        if ingest and ingest.get("stored_filename"):
+            (Path(current_app.config["UPLOAD_FOLDER"]) / ingest["stored_filename"]).unlink(missing_ok=True)
+        current_app.logger.error("Manual notice creation failed: %s", exc)
+        flash("Unable to create notice due to a database error.", "danger")
+        return redirect(url_for("main.admin_notices_page"))
+
+    if redirect_to_review:
+        flash("Document uploaded & OCR detected a deadline. Please verify candidate details before publishing live.", "warning")
+        return redirect(url_for("main.review_notice", notice_id=notice.id))
+
+    if ingest and ingest.get("warning"):
+        flash(f"Notice saved ({ingest['warning']}).", "warning")
+    elif final_status == Notice.STATUS_PUBLISHED:
+        flash(f"Notice '{notice.title}' has been published live.", "success")
+    else:
+        flash(f"Notice '{notice.title}' saved as {final_status}.", "info")
+
+    return redirect(url_for("main.admin_notices_page"))
+
+
+@main_bp.route("/admin/notices/<int:notice_id>/manage-update", methods=["POST"])
+@admin_required
+def update_managed_notice_action(notice_id: int):
+    """Update an existing notice from the Manage Notices workspace."""
+    notice = db.session.get(Notice, notice_id)
+    if not notice:
+        abort(404)
+
+    uploaded_file = request.files.get("notice_file") or request.files.get("file")
+    has_new_file = bool(uploaded_file and uploaded_file.filename and uploaded_file.filename.strip())
+
+    cleaned, err = _parse_manage_notice_form(
+        require_content_when_no_file=True,
+        has_file=has_new_file or bool(notice.extracted_text),
+    )
+    if err:
+        flash(err, "danger")
+        return redirect(url_for("main.admin_notices_page", edit=notice.id))
+
+    ingest = None
+    old_stored_filename = notice.stored_filename
+    if has_new_file:
+        ingest, file_err = _ingest_uploaded_notice_file(uploaded_file)
+        if file_err:
+            flash(file_err, "danger")
+            return redirect(url_for("main.admin_notices_page", edit=notice.id))
+
+    notice.title = cleaned["title"]
+    notice.category_id = cleaned["category_id"]
+    notice.status = cleaned["status"]
+    notice.event_date = cleaned["event_date"]
+    notice.description = cleaned["description"]
+    notice.updated_at = datetime.now(timezone.utc)
+
+    if ingest:
+        notice.original_filename = ingest["original_filename"]
+        notice.stored_filename = ingest["stored_filename"]
+        notice.file_type = ingest["file_type"]
+        if ingest["extracted_text"]:
+            notice.extracted_text = ingest["extracted_text"]
+
+    try:
+        db.session.commit()
+        if ingest and old_stored_filename and old_stored_filename != notice.stored_filename:
+            (Path(current_app.config["UPLOAD_FOLDER"]) / old_stored_filename).unlink(missing_ok=True)
+        flash(f"Notice '{notice.title}' updated successfully.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        if ingest and ingest.get("stored_filename"):
+            (Path(current_app.config["UPLOAD_FOLDER"]) / ingest["stored_filename"]).unlink(missing_ok=True)
+        current_app.logger.error("Notice update failed for %s: %s", notice.id, exc)
+        flash("Unable to update notice due to a database error.", "danger")
+        return redirect(url_for("main.admin_notices_page", edit=notice.id))
+
+    return redirect(url_for("main.admin_notices_page"))
+
+
+@main_bp.route("/admin/categories")
+@admin_required
+def admin_categories_page():
+    """Admin Command Center: Category Management & taxonomy CRUD."""
+    admin = g.current_user
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    category_counts = {c.id: c.notices.count() for c in categories}
+    return render_template(
+        "admin_categories.html",
+        active_page="admin_categories",
+        admin=admin,
+        categories=categories,
+        category_counts=category_counts,
+    )
+
+
+@main_bp.route("/admin/categories/create", methods=["POST"])
+@admin_required
+def create_category_action():
+    """Create a new notice taxonomy category."""
+    name = request.form.get("category_name", "").strip()
+    description = request.form.get("description", "").strip() or None
+
+    if len(name) < 2 or len(name) > 100:
+        flash("Category name must be between 2 and 100 characters.", "danger")
+        return redirect(url_for("main.admin_categories_page"))
+
+    existing = Category.query.filter(Category.category_name.ilike(name)).first()
+    if existing:
+        flash(f"Category '{existing.category_name}' already exists.", "warning")
+        return redirect(url_for("main.admin_categories_page"))
+
+    try:
+        cat = Category(category_name=name, description=description)
+        db.session.add(cat)
+        db.session.commit()
+        flash(f"Category '{cat.category_name}' created successfully.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Category creation error: %s", exc)
+        flash("Failed to create category due to a database error.", "danger")
+
+    return redirect(url_for("main.admin_categories_page"))
+
+
+@main_bp.route("/admin/categories/<int:category_id>/edit", methods=["POST"])
+@admin_required
+def edit_category_action(category_id: int):
+    """Update an existing notice taxonomy category."""
+    cat = db.session.get(Category, category_id)
+    if not cat:
+        abort(404)
+
+    name = request.form.get("category_name", "").strip()
+    description = request.form.get("description", "").strip() or None
+
+    if len(name) < 2 or len(name) > 100:
+        flash("Category name must be between 2 and 100 characters.", "danger")
+        return redirect(url_for("main.admin_categories_page"))
+
+    conflict = Category.query.filter(
+        Category.category_name.ilike(name),
+        Category.id != cat.id,
+    ).first()
+    if conflict:
+        flash(f"Another category named '{conflict.category_name}' already exists.", "danger")
+        return redirect(url_for("main.admin_categories_page"))
+
+    try:
+        cat.category_name = name
+        cat.description = description
+        db.session.commit()
+        flash(f"Category '{cat.category_name}' updated.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Category update error: %s", exc)
+        flash("Failed to update category due to a database error.", "danger")
+
+    return redirect(url_for("main.admin_categories_page"))
+
+
+@main_bp.route("/admin/categories/<int:category_id>/delete", methods=["POST"])
+@admin_required
+def delete_category_action(category_id: int):
+    """Delete a notice category while safely unassigning linked notices."""
+    cat = db.session.get(Category, category_id)
+    if not cat:
+        abort(404)
+
+    cat_name = cat.category_name
+    try:
+        Notice.query.filter_by(category_id=cat.id).update({"category_id": None})
+        db.session.delete(cat)
+        db.session.commit()
+        flash(f"Category '{cat_name}' deleted. Any linked circulars were kept without a category.", "info")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Category delete error: %s", exc)
+        flash("Failed to delete category due to a database error.", "danger")
+
+    return redirect(url_for("main.admin_categories_page"))
+
+
+@main_bp.route("/admin/profile")
+@admin_required
+def admin_profile_page():
+    """Admin Command Center: Administrator profile overview and real activity summary."""
+    admin = g.current_user
+    admin_stats = {
+        "notices_uploaded": Notice.query.filter_by(uploaded_by=admin.id).count(),
+        "published_count": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).count(),
+        "draft_count": Notice.query.filter_by(status=Notice.STATUS_DRAFT).count(),
+        "categories_count": Category.query.count(),
+    }
+    return render_template(
+        "admin_profile.html",
+        active_page="admin_profile",
+        admin=admin,
+        admin_stats=admin_stats,
+    )
+
+
+@main_bp.route("/admin/profile", methods=["POST"])
+@admin_required
+def update_admin_profile_action():
+    """Validate and persist administrator profile changes."""
+    import re
+
+    admin = g.current_user
+    full_name = request.form.get("full_name", "").strip()
+    department = request.form.get("department", "").strip() or None
+    phone = request.form.get("phone", "").strip() or None
+
+    if len(full_name) < 2 or len(full_name) > 120:
+        flash("Full name must be between 2 and 120 characters.", "danger")
+        return redirect(url_for("main.admin_profile_page"))
+
+    if department and len(department) > 100:
+        flash("Department unit cannot exceed 100 characters.", "danger")
+        return redirect(url_for("main.admin_profile_page"))
+
+    if phone and (len(phone) > 30 or not re.match(r"^[+\d][\d\s\-()]{6,25}$", phone)):
+        flash("Please enter a valid phone number (e.g. +91 98765 43210).", "danger")
+        return redirect(url_for("main.admin_profile_page"))
+
+    try:
+        admin.full_name = full_name
+        admin.department = department
+        admin.phone = phone
+        db.session.commit()
+        session["user_name"] = admin.full_name
+        flash("Administrator profile updated successfully.", "success")
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("Admin profile update error for %s: %s", admin.id, exc)
+        flash("Unable to update administrator profile due to a database error.", "danger")
+
+    return redirect(url_for("main.admin_profile_page"))
+
+
+@main_bp.route("/admin/profile/password", methods=["POST"])
+@admin_required
+def update_admin_password_action():
+    """Verify current password and update administrator password."""
+    return _change_user_password(g.current_user, "main.admin_profile_page")
+
+
+def _collect_system_diagnostics() -> dict:
+    """Gather real live diagnostics without exposing sensitive configuration secrets."""
+    from sqlalchemy import text
+
+    ocr = OCRService(tesseract_cmd=current_app.config.get("TESSERACT_CMD"))
+    tesseract_ready = ocr.is_tesseract_available
+
+    db_connected = False
+    try:
+        db.session.execute(text("SELECT 1"))
+        db_connected = True
+    except Exception:
+        db_connected = False
+
+    db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    dialect = db_uri.split(":")[0] if ":" in db_uri else "unknown"
+
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"])
+    upload_exists = upload_folder.is_dir()
+    disk_files = [p for p in upload_folder.iterdir() if p.is_file()] if upload_exists else []
+    total_bytes = sum(p.stat().st_size for p in disk_files)
+
+    referenced_files = {
+        n.stored_filename for n in Notice.query.with_entities(Notice.stored_filename).all()
+        if n.stored_filename
+    }
+    orphan_files = [p.name for p in disk_files if p.name not in referenced_files]
+
+    return {
+        "tesseract_ready": tesseract_ready,
+        "db_connected": db_connected,
+        "db_dialect": dialect.upper(),
+        "counts": {
+            "notices": Notice.query.count(),
+            "students": User.query.filter_by(role=User.ROLE_STUDENT).count(),
+            "categories": Category.query.count(),
+            "reminders": ReminderSetting.query.count(),
+        },
+        "upload_exists": upload_exists,
+        "disk_file_count": len(disk_files),
+        "storage_used_mb": round(total_bytes / (1024 * 1024), 2),
+        "max_upload_mb": int(current_app.config.get("MAX_CONTENT_LENGTH", 16 * 1024 * 1024) // (1024 * 1024)),
+        "allowed_extensions": sorted(current_app.config.get("ALLOWED_EXTENSIONS", {"pdf", "png", "jpg", "jpeg"})),
+        "orphan_count": len(orphan_files),
+        "csrf_enabled": bool(current_app.config.get("CSRF_ENABLED", True) and current_app.config.get("WTF_CSRF_ENABLED", True)),
+        "cookie_httponly": bool(current_app.config.get("SESSION_COOKIE_HTTPONLY", True)),
+        "cookie_samesite": current_app.config.get("SESSION_COOKIE_SAMESITE", "Lax"),
+    }
+
+
+@main_bp.route("/admin/settings")
+@admin_required
+def admin_settings_page():
+    """Admin Command Center: Live system diagnostics and storage/security settings."""
+    admin = g.current_user
+    diag = _collect_system_diagnostics()
+    return render_template(
+        "admin_settings.html",
+        active_page="admin_settings",
+        admin=admin,
+        diag=diag,
+    )
+
+
+@main_bp.route("/admin/settings/cleanup-orphans", methods=["POST"])
+@admin_required
+def cleanup_orphan_uploads_action():
+    """Remove unreferenced files in UPLOAD_FOLDER that are not attached to any Notice record."""
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    if not upload_folder.is_dir():
+        flash("Upload directory does not exist.", "warning")
+        return redirect(url_for("main.admin_settings_page"))
+
+    referenced_files = {
+        n.stored_filename for n in Notice.query.with_entities(Notice.stored_filename).all()
+        if n.stored_filename
+    }
+    removed = 0
+    for item in upload_folder.iterdir():
+        if item.is_file() and item.name not in referenced_files and item.resolve().is_relative_to(upload_folder):
+            try:
+                item.unlink()
+                removed += 1
+            except OSError as exc:
+                current_app.logger.warning("Failed to remove orphan upload %s: %s", item.name, exc)
+
+    if removed > 0:
+        flash(f"Cleaned up {removed} orphaned upload file(s).", "success")
+    else:
+        flash("No orphaned upload files were found.", "info")
+    return redirect(url_for("main.admin_settings_page"))
 
 
 # ---------------------------------------------------------------------------
 # Notice Details & Attachment Serving
 # ---------------------------------------------------------------------------
 
+def _can_view_notice(notice: Notice) -> bool:
+    """Allow viewing unpublished notices strictly for authenticated administrators."""
+    if notice.status == Notice.STATUS_PUBLISHED:
+        return True
+    current = getattr(g, "current_user", None)
+    return bool(current and current.is_admin)
+
+
 @main_bp.route("/notices/<int:notice_id>")
 def notice_details(notice_id: int):
     """Render comprehensive notice intelligence details."""
     notice = db.session.get(Notice, notice_id)
-    if not notice:
+    if not notice or not _can_view_notice(notice):
         abort(404)
 
     # Related notices in same category
@@ -393,12 +1671,19 @@ def notice_details(notice_id: int):
 
 @main_bp.route("/uploads/<path:filename>")
 def serve_uploaded_file(filename: str):
-    """Securely serve uploaded notice files preventing directory traversal."""
+    """Securely serve uploaded notice files preventing directory traversal and draft leaks."""
     clean_filename = secure_filename(filename)
+    if not clean_filename:
+        abort(404)
+
     upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
     target_path = (upload_folder / clean_filename).resolve()
 
-    if not str(target_path).startswith(str(upload_folder)) or not target_path.is_file():
+    if not target_path.is_relative_to(upload_folder) or not target_path.is_file():
+        abort(404)
+
+    linked_notice = Notice.query.filter_by(stored_filename=clean_filename).first()
+    if linked_notice and not _can_view_notice(linked_notice):
         abort(404)
 
     return send_from_directory(str(upload_folder), clean_filename)
@@ -407,6 +1692,40 @@ def serve_uploaded_file(filename: str):
 # ---------------------------------------------------------------------------
 # Step 1 & 2 & 3: Notice Ingestion & OCR Processing Pipeline
 # ---------------------------------------------------------------------------
+
+def _ingest_uploaded_notice_file(uploaded_file):
+    """Validate, securely persist, and run OCR/metadata extraction on an uploaded notice file."""
+    allowed_exts = current_app.config.get("ALLOWED_EXTENSIONS", {"pdf", "png", "jpg", "jpeg"})
+    is_valid_file, file_err = validate_file_upload(uploaded_file, allowed_exts)
+    if not is_valid_file:
+        return None, file_err or "Please select a valid notice document (PDF, PNG, JPG)."
+
+    original_name = secure_filename(uploaded_file.filename)
+    stored_name = generate_stored_filename(original_name)
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"])
+    upload_folder.mkdir(parents=True, exist_ok=True)
+    saved_path = upload_folder / stored_name
+    uploaded_file.save(str(saved_path))
+
+    ocr_service = OCRService(tesseract_cmd=current_app.config.get("TESSERACT_CMD"))
+    ocr_result = ocr_service.process_document(str(saved_path))
+    if not ocr_result.get("success") and not ocr_result.get("text"):
+        try:
+            saved_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None, ocr_result.get("error") or "Uploaded document could not be parsed. Please upload a valid PDF or image."
+
+    extracted_text = (ocr_result.get("text") or "").strip()
+    return {
+        "original_filename": original_name,
+        "stored_filename": stored_name,
+        "file_type": ocr_result.get("file_type", original_name.rsplit(".", 1)[-1].lower()),
+        "extracted_text": extracted_text or None,
+        "metadata": ocr_result.get("candidate_metadata", {}),
+        "warning": ocr_result.get("warning"),
+    }, None
+
 
 @main_bp.route("/admin/notices/create", methods=["POST"])
 @main_bp.route("/admin/notices/upload", methods=["POST"])
@@ -420,27 +1739,17 @@ def create_notice_action():
     admin = g.current_user
     uploaded_file = request.files.get("notice_file") or request.files.get("file")
 
-    allowed_exts = current_app.config.get("ALLOWED_EXTENSIONS", {"pdf", "png", "jpg", "jpeg"})
-    is_valid_file, file_err = validate_file_upload(uploaded_file, allowed_exts)
-    if not is_valid_file:
-        flash(file_err or "Please select a valid notice document (PDF, PNG, JPG).", "danger")
+    ingest, file_err = _ingest_uploaded_notice_file(uploaded_file)
+    if file_err:
+        flash(file_err, "danger")
+        next_url = request.form.get("next") or request.referrer
+        if next_url and is_safe_redirect_url(next_url):
+            return redirect(next_url)
         return redirect(url_for("main.admin_dashboard"))
 
-    # Secure file persistence
-    original_name = secure_filename(uploaded_file.filename)
-    stored_name = generate_stored_filename(original_name)
-    upload_folder = Path(current_app.config["UPLOAD_FOLDER"])
-    upload_folder.mkdir(parents=True, exist_ok=True)
-    saved_path = upload_folder / stored_name
-    uploaded_file.save(str(saved_path))
-
-    # OCR and metadata extraction
-    ocr_service = OCRService(tesseract_cmd=current_app.config.get("TESSERACT_CMD"))
-    ocr_result = ocr_service.process_document(str(saved_path))
-
-    extracted_text = ocr_result.get("text", "")
-    metadata = ocr_result.get("candidate_metadata", {})
-    file_type = ocr_result.get("file_type", original_name.rsplit(".", 1)[-1].lower())
+    extracted_text = ingest["extracted_text"] or ""
+    metadata = ingest["metadata"]
+    original_name = ingest["original_filename"]
 
     provided_title = request.form.get("title", "").strip()
     candidate_title = provided_title or metadata.get("event_name") or Path(original_name).stem.replace("_", " ").title()
@@ -461,8 +1770,8 @@ def create_notice_action():
         title=candidate_title,
         description=request.form.get("description", "").strip() or None,
         original_filename=original_name,
-        stored_filename=stored_name,
-        file_type=file_type,
+        stored_filename=ingest["stored_filename"],
+        file_type=ingest["file_type"],
         extracted_text=extracted_text or None,
         event_date=metadata.get("event_date"),
         deadline=metadata.get("deadline"),
@@ -477,8 +1786,8 @@ def create_notice_action():
     db.session.add(notice)
     db.session.commit()
 
-    if ocr_result.get("warning"):
-        flash(f"Document ingested: {ocr_result['warning']}", "warning")
+    if ingest.get("warning"):
+        flash(f"Document ingested: {ingest['warning']}", "warning")
     else:
         flash("Document processed with OCR! Review candidate fields and verify deadlines before publishing.", "info")
 
@@ -520,21 +1829,29 @@ def publish_reviewed_notice(notice_id: int):
         return redirect(url_for("main.review_notice", notice_id=notice.id))
 
     notice.title = title
-    notice.category_id = request.form.get("category_id", type=int) or notice.category_id
+    submitted_cat_id = request.form.get("category_id", type=int)
+    if submitted_cat_id:
+        cat_obj = db.session.get(Category, submitted_cat_id)
+        if not cat_obj:
+            flash("Selected category does not exist.", "danger")
+            return redirect(url_for("main.review_notice", notice_id=notice.id))
+        notice.category_id = submitted_cat_id
+
     notice.department = request.form.get("department", "").strip() or None
     notice.venue = request.form.get("venue", "").strip() or None
     notice.eligibility = request.form.get("eligibility", "").strip() or None
     notice.description = request.form.get("description", "").strip() or None
     notice.extracted_text = request.form.get("extracted_text", "").strip() or None
 
-    # Parse verified dates safely
+    # Parse verified dates safely with explicit validation feedback
     event_date_str = request.form.get("event_date", "").strip()
     deadline_str = request.form.get("deadline", "").strip()
     if event_date_str:
         try:
             notice.event_date = datetime.strptime(event_date_str, "%Y-%m-%d")
         except ValueError:
-            pass
+            flash("Invalid event date format. Please use YYYY-MM-DD.", "danger")
+            return redirect(url_for("main.review_notice", notice_id=notice.id))
     else:
         notice.event_date = None
 
@@ -542,7 +1859,8 @@ def publish_reviewed_notice(notice_id: int):
         try:
             notice.deadline = datetime.strptime(deadline_str, "%Y-%m-%d")
         except ValueError:
-            pass
+            flash("Invalid submission deadline format. Please use YYYY-MM-DD.", "danger")
+            return redirect(url_for("main.review_notice", notice_id=notice.id))
     else:
         notice.deadline = None
 
@@ -586,6 +1904,9 @@ def archive_notice_action(notice_id: int):
         flash(f"Notice '{notice.title}' has been archived.", "info")
 
     db.session.commit()
+    next_url = request.form.get("next") or request.args.get("next")
+    if next_url and is_safe_redirect_url(next_url):
+        return redirect(next_url)
     return redirect(url_for("main.admin_dashboard"))
 
 
@@ -610,6 +1931,9 @@ def delete_notice_action(notice_id: int):
     db.session.delete(notice)
     db.session.commit()
     flash(f"Notice '{title}' was deleted successfully.", "info")
+    next_url = request.form.get("next") or request.args.get("next")
+    if next_url and is_safe_redirect_url(next_url):
+        return redirect(next_url)
     return redirect(url_for("main.admin_dashboard"))
 
 
@@ -634,29 +1958,36 @@ def create_reminder_action(notice_id: int):
     if not notice:
         abort(404)
 
+    def _reminder_redirect():
+        next_url = request.form.get("next") or request.args.get("next")
+        if next_url and is_safe_redirect_url(next_url):
+            return redirect(next_url)
+        return redirect(url_for("main.notice_details", notice_id=notice_id))
+
     if notice.status != Notice.STATUS_PUBLISHED:
         flash("Reminders can only be scheduled for published circulars.", "warning")
-        return redirect(url_for("main.notice_details", notice_id=notice_id))
+        return _reminder_redirect()
 
     target_date = notice.deadline or notice.event_date
     if not target_date:
         flash("This circular does not contain a verified date or deadline to configure reminders.", "warning")
-        return redirect(url_for("main.notice_details", notice_id=notice_id))
+        return _reminder_redirect()
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
     timing_preset = request.form.get("timing_preset") or request.form.get("reminder_timing", "1d")
     reminder_type = request.form.get("reminder_type", ReminderSetting.TYPE_IN_APP)
+    if reminder_type not in ReminderSetting.VALID_TYPES:
+        reminder_type = ReminderSetting.TYPE_IN_APP
 
     if timing_preset == "custom":
         reminder_date_str = request.form.get("custom_reminder_date") or request.form.get("reminder_date")
         if not reminder_date_str:
             flash("Please specify a custom reminder date and time.", "danger")
-            return redirect(url_for("main.notice_details", notice_id=notice_id))
+            return _reminder_redirect()
         try:
             reminder_date = datetime.fromisoformat(reminder_date_str)
         except ValueError:
             flash("Invalid date format for custom reminder.", "danger")
-            return redirect(url_for("main.notice_details", notice_id=notice_id))
+            return _reminder_redirect()
     elif timing_preset == "3d":
         reminder_date = target_date - timedelta(days=3)
     elif timing_preset == "1h":
@@ -665,7 +1996,7 @@ def create_reminder_action(notice_id: int):
         reminder_date = target_date - timedelta(days=1)
 
     try:
-        rem = notification_service.create_reminder(
+        notification_service.create_reminder(
             user_id=student.id,
             notice_id=notice_id,
             reminder_date=reminder_date,
@@ -675,24 +2006,20 @@ def create_reminder_action(notice_id: int):
         flash(f"Reminder set for {reminder_date.strftime('%b %d, %Y at %I:%M %p')}.", "success")
     except ValueError as val_err:
         flash(str(val_err), "danger")
-    except Exception as exc:
+    except Exception:
         flash("Failed to configure reminder alert.", "danger")
 
-    # If redirected from dashboard or details
-    next_url = request.form.get("next") or request.args.get("next")
-    if next_url and is_safe_redirect_url(next_url):
-        return redirect(next_url)
-    return redirect(url_for("main.notice_details", notice_id=notice_id))
+    return _reminder_redirect()
 
 
 @main_bp.route("/notices/<int:notice_id>/calendar.ics", methods=["GET"])
 def export_notice_ics(notice_id: int):
     """
     Export notice event details into an RFC 5545 iCalendar (.ics) file.
-    Only generates calendar events when a verified date is available.
+    Only generates calendar events when notice is accessible and a verified date is available.
     """
     notice = db.session.get(Notice, notice_id)
-    if not notice:
+    if not notice or not _can_view_notice(notice):
         abort(404)
 
     if not notice.event_date and not notice.deadline:
@@ -780,6 +2107,9 @@ def mark_all_read_api():
 def toggle_save_notice(notice_id: int):
     """Toggle bookmark on a notice for the authenticated user."""
     user = g.current_user
+    notice = db.session.get(Notice, notice_id)
+    if not notice or not _can_view_notice(notice):
+        return jsonify({"success": False, "error": "Notice not found"}), 404
 
     existing = SavedNotice.query.filter_by(user_id=user.id, notice_id=notice_id).first()
     if existing:
@@ -801,20 +2131,31 @@ def update_interests_action():
     if not student.is_student:
         return jsonify({"success": False, "error": "Only students can configure interest preferences."}), 403
 
-    data = request.get_json(silent=True) or request.form
-    raw_interests = data.get("interests", [])
-    if isinstance(raw_interests, str):
-        interest_list = [i.strip() for i in raw_interests.split(",") if i.strip()]
-    elif isinstance(raw_interests, list):
-        interest_list = [str(i).strip() for i in raw_interests if str(i).strip()]
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        raw_interests = data.get("interests", [])
+        if isinstance(raw_interests, str):
+            interest_list = [i.strip() for i in raw_interests.split(",") if i.strip()]
+        elif isinstance(raw_interests, list):
+            interest_list = [str(i).strip() for i in raw_interests if str(i).strip()]
+        else:
+            interest_list = []
     else:
-        interest_list = request.form.getlist("interests")
+        form_list = request.form.getlist("interests")
+        if len(form_list) == 1 and "," in form_list[0]:
+            interest_list = [i.strip() for i in form_list[0].split(",") if i.strip()]
+        else:
+            interest_list = [i.strip() for i in form_list if i.strip()]
 
     data_access.update_user_interests(student.id, interest_list)
     flash("Your notice feed preferences and interests have been updated!", "success")
 
     if request.is_json:
         return jsonify({"success": True, "interests": student.interest_list})
+
+    next_url = request.form.get("next") or request.args.get("next")
+    if next_url and is_safe_redirect_url(next_url):
+        return redirect(next_url)
     return redirect(url_for("main.student_dashboard"))
 
 

@@ -33,6 +33,9 @@ def create_app(config_name=None):
     # Initialize extensions
     db.init_app(app)
 
+    # Ensure optional profile columns exist on pre-existing dev databases
+    _ensure_user_profile_columns(app)
+
     # Register blueprints
     from app.routes.main_routes import main_bp
     app.register_blueprint(main_bp)
@@ -47,6 +50,32 @@ def create_app(config_name=None):
     register_cli_commands(app)
 
     return app
+
+
+def _ensure_user_profile_columns(app: Flask) -> None:
+    """Idempotently add optional profile columns to existing users tables without data loss."""
+    from sqlalchemy import inspect, text
+
+    try:
+        with app.app_context():
+            inspector = inspect(db.engine)
+            if not inspector.has_table("users"):
+                return
+            existing_cols = {col["name"] for col in inspector.get_columns("users")}
+            migrations = [
+                ("student_id", "VARCHAR(50)"),
+                ("phone", "VARCHAR(30)"),
+                ("section", "VARCHAR(20)"),
+                ("current_semester", "VARCHAR(50)"),
+                ("in_app_alerts_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("email_notifications_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+            ]
+            for col_name, col_type in migrations:
+                if col_name not in existing_cols:
+                    db.session.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
+            db.session.commit()
+    except Exception as exc:
+        logger.debug("Optional user column check skipped: %s", exc)
 
 
 def register_security_hooks(app: Flask):
@@ -83,6 +112,14 @@ def register_security_hooks(app: Flask):
                             "message": "CSRF token missing or invalid."
                         }), 400
                     abort(400, description="CSRF validation failed: token missing or invalid.")
+
+    @app.after_request
+    def apply_security_headers(response):
+        """Attach baseline HTTP security headers without breaking assets or embeds."""
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
 
     @app.context_processor
     def inject_auth_and_csrf():
@@ -131,6 +168,14 @@ def register_error_handlers(app: Flask):
                 "message": "The requested resource could not be found."
             }), 404
         return render_template("errors/404.html"), 404
+
+    @app.errorhandler(413)
+    def handle_request_entity_too_large(error):
+        max_mb = int(app.config.get("MAX_CONTENT_LENGTH", 16 * 1024 * 1024) // (1024 * 1024))
+        msg = f"Uploaded file exceeds the maximum allowed size of {max_mb} MB."
+        if request.path.startswith("/api/") or request.is_json:
+            return jsonify({"error": "Payload Too Large", "message": msg}), 413
+        return msg, 413
 
     @app.errorhandler(IntegrityError)
     def handle_integrity_error(error):

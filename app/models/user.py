@@ -21,9 +21,15 @@ class User(db.Model):
     email = db.Column(db.String(150), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default=ROLE_STUDENT, index=True)
+    student_id = db.Column(db.String(50), nullable=True, index=True)  # Student USN / University ID
     department = db.Column(db.String(100), nullable=True, index=True)
     academic_year = db.Column(db.String(50), nullable=True)
+    phone = db.Column(db.String(30), nullable=True)
+    section = db.Column(db.String(20), nullable=True)
+    current_semester = db.Column(db.String(50), nullable=True)
     interests = db.Column(db.String(255), nullable=True)  # Comma-separated student interest categories
+    in_app_alerts_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    email_notifications_enabled = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(
         db.DateTime,
         nullable=False,
@@ -58,13 +64,22 @@ class User(db.Model):
 
     def __init__(self, full_name: str, email: str, role: str = ROLE_STUDENT,
                  department: Optional[str] = None, academic_year: Optional[str] = None,
-                 interests: Optional[str] = None, password: Optional[str] = None):
+                 interests: Optional[str] = None, password: Optional[str] = None,
+                 student_id: Optional[str] = None, phone: Optional[str] = None,
+                 section: Optional[str] = None, current_semester: Optional[str] = None,
+                 in_app_alerts_enabled: bool = True, email_notifications_enabled: bool = True):
         self.full_name = full_name.strip()
         self.email = email.strip().lower()
         self.role = role.lower() if role in self.VALID_ROLES else self.ROLE_STUDENT
         self.department = department.strip() if department else None
         self.academic_year = academic_year.strip() if academic_year else None
         self.interests = interests.strip() if interests else None
+        self.student_id = student_id.strip() if student_id else None
+        self.phone = phone.strip() if phone else None
+        self.section = section.strip() if section else None
+        self.current_semester = current_semester.strip() if current_semester else None
+        self.in_app_alerts_enabled = bool(in_app_alerts_enabled)
+        self.email_notifications_enabled = bool(email_notifications_enabled)
         if password:
             self.set_password(password)
 
@@ -124,10 +139,16 @@ class User(db.Model):
             "id": self.id,
             "full_name": self.full_name,
             "email": self.email,
+            "student_id": self.student_id,
             "role": self.role,
             "department": self.department,
             "academic_year": self.academic_year,
+            "phone": self.phone,
+            "section": self.section,
+            "current_semester": self.current_semester,
             "interests": self.interest_list,
+            "in_app_alerts_enabled": bool(self.in_app_alerts_enabled),
+            "email_notifications_enabled": bool(self.email_notifications_enabled),
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
         if include_sensitive:

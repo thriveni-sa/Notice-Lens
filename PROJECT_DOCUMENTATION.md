@@ -279,3 +279,4 @@ For project submission, presentation slides, or viva voce demonstration, capture
 3. **Automated Signature & Stamp Verification**: Computer vision module to detect and verify college principal and dean signatures/seals for authenticity.
 4. **Natural Language Question Answering**: RAG (Retrieval-Augmented Generation) pipeline allowing students to converse with circulars ("What is the eligibility for the TCS drive?").
 5. **Mobile Application**: Native Flutter or React Native mobile client interfacing with NoticeLens REST APIs.
+

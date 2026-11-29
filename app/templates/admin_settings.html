@@ -1,0 +1,107 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}System Settings & Diagnostics – Admin Command Center{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-card" style="max-width: 840px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.75rem;">
+        <div>
+            <h1 style="font-size: 1.5rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">System Diagnostics &amp; Platform Settings</h1>
+            <p style="font-size: 0.88rem; color: #64748B;">Live status of Tesseract OCR, database connectivity, upload storage, and HTTP security settings.</p>
+        </div>
+        <button type="button" id="pingBtn" class="btn btn-pill-soft btn-sm">Run Live Health Check</button>
+    </div>
+
+    <div id="consoleOutput" style="display: none; background: #0F172A; color: #E2E8F0; border-radius: 10px; padding: 0.85rem 1rem; font-family: Consolas, monospace; font-size: 0.78rem; white-space: pre-wrap; margin-bottom: 1.25rem;"></div>
+
+    <div style="display: flex; flex-direction: column; gap: 1.1rem;">
+        <!-- OCR Engine Diagnostics -->
+        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Tesseract OCR &amp; PDF Extraction Pipeline</div>
+                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
+                        {% if diag.tesseract_ready %}
+                            Tesseract OCR binary verified for scanned PNG/JPG/PDF circulars alongside pypdf digital extraction.
+                        {% else %}
+                            Direct PDF text extraction (pypdf) is active; Tesseract OCR binary was not detected on host (manual review fallback active).
+                        {% endif %}
+                    </div>
+                </div>
+                {% if diag.tesseract_ready %}
+                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">Tesseract Ready</span>
+                {% else %}
+                    <span class="notice-pill-badge" style="background: #FEF3C7; color: #B45309;">Fallback Mode</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Database Connectivity -->
+        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Database Connectivity ({{ diag.db_dialect }})</div>
+                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
+                        {{ diag.counts.notices }} Notices • {{ diag.counts.students }} Students • {{ diag.counts.categories }} Categories • {{ diag.counts.reminders }} Reminders
+                    </div>
+                </div>
+                {% if diag.db_connected %}
+                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">Connected</span>
+                {% else %}
+                    <span class="notice-pill-badge" style="background: #FEE2E2; color: #DC2626;">Unavailable</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Upload Storage & Magic Byte Validation -->
+        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Secure File Ingestion Directory</div>
+                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
+                        Allowed: {{ diag.allowed_extensions|join(', ')|upper }} | Max limit: {{ diag.max_upload_mb }}MB |
+                        {{ diag.disk_file_count }} stored file(s) ({{ diag.storage_used_mb }} MB) • {{ diag.orphan_count }} orphaned
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span class="notice-pill-badge" style="background: #E6F0FF; color: #2563EB;">
+                        {{ 'Directory Ready' if diag.upload_exists else 'Missing Folder' }}
+                    </span>
+                    {% if diag.orphan_count > 0 %}
+                        <form action="{{ url_for('main.cleanup_orphan_uploads_action') }}" method="POST" style="margin: 0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-secondary">Clean Orphans ({{ diag.orphan_count }})</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Posture -->
+        <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-weight: 700; color: #101D5A; font-size: 1rem;">Session &amp; Upload Security Boundaries</div>
+                    <div style="font-size: 0.82rem; color: #64748B; margin-top: 0.2rem;">
+                        CSRF Synchronizer Token: {{ 'Enabled' if diag.csrf_enabled else 'Disabled (Testing)' }} •
+                        HttpOnly Cookies: {{ 'Yes' if diag.cookie_httponly else 'No' }} •
+                        SameSite: {{ diag.cookie_samesite }} • Drafts isolated from public access
+                    </div>
+                </div>
+                <a href="{{ url_for('main.admin_profile_page') }}" class="btn btn-sm btn-secondary">Admin Profile &amp; Password</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const pingEl = document.getElementById("pingBtn");
+    const outEl = document.getElementById("consoleOutput");
+    if (pingEl && outEl) {
+        pingEl.addEventListener("click", () => {
+            outEl.style.display = "block";
+        });
+    }
+</script>
+{% endblock %}
+

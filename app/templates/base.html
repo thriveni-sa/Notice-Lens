@@ -103,6 +103,7 @@
         {% block content %}{% endblock %}
     </main>
 
+    {% if active_page != 'home' %}
     <footer class="footer">
         <div class="footer-container">
             <div class="footer-col">
@@ -154,9 +155,10 @@
 
         <div class="footer-bottom">
             <p>&copy; 2026 NoticeLens Platform. Built for College Campus Notice Management.</p>
-            <p>Phase 3 Release: SaaS Frontend Architecture</p>
+            <p>SJC Institute of Technology, Chickballapur</p>
         </div>
     </footer>
+    {% endif %}
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     {% block scripts %}{% endblock %}

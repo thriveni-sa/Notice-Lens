@@ -1,0 +1,418 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}My Reminders – NoticeLens{% endblock %}
+
+{% block header_search %}{% endblock %}
+
+{% block dashboard_content %}
+<!-- Page Header matching Reference Image 4 -->
+<div class="page-header" style="margin-bottom: 1.4rem;">
+    <div class="page-header-title-group">
+        <div class="page-header-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+            </svg>
+        </div>
+        <div>
+            <h1 class="page-title">My Reminders</h1>
+            <p class="page-subtitle">Stay on track with your important notices and deadlines.</p>
+        </div>
+    </div>
+
+    {% if available_notices %}
+        <button type="button" id="openNewReminderModalBtn" class="btn btn-sm btn-pill-soft">
+            <span>+ Set Reminder</span>
+        </button>
+    {% endif %}
+</div>
+
+<!-- Inline Error Alert -->
+<div id="reminderActionError" class="alert alert-danger" style="display: none;" role="alert">
+    <span class="alert-icon">⚠️</span>
+    <span class="alert-message" id="reminderActionErrorMsg">Failed to update reminder.</span>
+    <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'" aria-label="Close error">&times;</button>
+</div>
+
+{% macro render_reminder_row(entry, icon_bg, icon_fg, icon_kind) %}
+    {% set r = entry.reminder %}
+    {% set n = entry.notice %}
+    {% if entry.urgency == 'critical' %}
+        {% set pill_bg = '#FEE2E2' %}
+        {% set pill_fg = '#DC2626' %}
+    {% elif entry.urgency == 'urgent' %}
+        {% set pill_bg = '#FFF3E6' %}
+        {% set pill_fg = '#EA580C' %}
+    {% elif entry.urgency == 'muted' %}
+        {% set pill_bg = '#F1F5F9' %}
+        {% set pill_fg = '#64748B' %}
+    {% else %}
+        {% set pill_bg = '#F3E8FF' %}
+        {% set pill_fg = '#7C3AED' %}
+    {% endif %}
+
+    <div class="reminder-item-row {% if not r.is_enabled %}is-muted{% endif %}" id="reminder-row-{{ r.id }}">
+        <div class="reminder-item-icon" style="background-color: {{ icon_bg }}; color: {{ icon_fg }};" aria-hidden="true">
+            {% if icon_kind == 'deadline' %}
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z"/>
+                </svg>
+            {% elif icon_kind == 'event' %}
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2z"/>
+                </svg>
+            {% else %}
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 14H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+                </svg>
+            {% endif %}
+        </div>
+
+        <div class="reminder-item-body">
+            <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" class="reminder-item-title">
+                {{ n.title }}
+            </a>
+            <div class="reminder-item-meta">
+                <span>{{ n.department or 'Campus Wide' }}</span>
+                {% if entry.due_date %}
+                    <span>•</span>
+                    <span class="reminder-due-text">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                        <span>Due: {{ entry.due_date.strftime('%b %d, %Y') }}</span>
+                    </span>
+                {% endif %}
+                <span>•</span>
+                <span>Alert: {{ r.reminder_date.strftime('%b %d, %I:%M %p') }} ({{ 'Email' if r.reminder_type == 'email' else 'In-App' }})</span>
+            </div>
+        </div>
+
+        <div class="reminder-item-actions">
+            <span class="reminder-countdown-pill" id="reminder-pill-{{ r.id }}"
+                  data-active-label="{{ entry.badge_label }}"
+                  data-active-bg="{{ pill_bg }}"
+                  data-active-fg="{{ pill_fg }}"
+                  style="background-color: {{ pill_bg }}; color: {{ pill_fg }};">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span>{{ entry.badge_label }}</span>
+            </span>
+
+            <button type="button"
+                    class="reminder-icon-btn"
+                    onclick="toggleReminderState({{ r.id }}, this)"
+                    title="{{ 'Mute reminder' if r.is_enabled else 'Resume reminder' }}"
+                    aria-label="{{ 'Mute reminder' if r.is_enabled else 'Resume reminder' }}">
+                {% if r.is_enabled %}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                    </svg>
+                {% else %}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/>
+                        <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/>
+                        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                        <line x1="2" y1="2" x2="22" y2="22"/>
+                    </svg>
+                {% endif %}
+            </button>
+
+            <form action="{{ url_for('main.delete_reminder_api', reminder_id=r.id) }}" method="POST" style="display: inline;"
+                  onsubmit="return deleteReminderRow(event, {{ r.id }}, this);">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="reminder-icon-btn danger" title="Delete reminder" aria-label="Delete reminder">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </div>
+{% endmacro %}
+
+{% if reminders %}
+    <div class="reminder-groups-stack" id="reminderGroupsStack">
+        <!-- Group 1: Notice Reminders -->
+        <section class="reminder-group-card" aria-label="Notice Reminders">
+            <div class="reminder-group-header">
+                <span style="color: #2563EB; display: inline-flex;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/>
+                    </svg>
+                </span>
+                <span>Notice Reminders</span>
+            </div>
+            {% if notice_reminders %}
+                <div class="reminder-items-list">
+                    {% for entry in notice_reminders %}
+                        {{ render_reminder_row(entry, '#F3E8FF', '#7C3AED', 'notice') }}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="reminder-group-empty">No general notice reminders scheduled.</div>
+            {% endif %}
+        </section>
+
+        <!-- Group 2: Deadline Reminders -->
+        <section class="reminder-group-card" aria-label="Deadline Reminders">
+            <div class="reminder-group-header">
+                <span style="color: #7C3AED; display: inline-flex;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                        <line x1="16" y1="2" x2="16" y2="6"/>
+                        <line x1="8" y1="2" x2="8" y2="6"/>
+                        <line x1="3" y1="10" x2="21" y2="10"/>
+                    </svg>
+                </span>
+                <span>Deadline Reminders</span>
+            </div>
+            {% if deadline_reminders %}
+                <div class="reminder-items-list">
+                    {% for entry in deadline_reminders %}
+                        {{ render_reminder_row(entry, '#FFF3E6', '#EA580C', 'deadline') }}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="reminder-group-empty">No submission deadline reminders scheduled.</div>
+            {% endif %}
+        </section>
+
+        <!-- Group 3: Event Reminders -->
+        <section class="reminder-group-card" aria-label="Event Reminders">
+            <div class="reminder-group-header">
+                <span style="color: #10B981; display: inline-flex;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+                    </svg>
+                </span>
+                <span>Event Reminders</span>
+            </div>
+            {% if event_reminders %}
+                <div class="reminder-items-list">
+                    {% for entry in event_reminders %}
+                        {{ render_reminder_row(entry, '#E6F8F0', '#16A34A', 'event') }}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="reminder-group-empty">No campus event reminders scheduled.</div>
+            {% endif %}
+        </section>
+    </div>
+{% else %}
+    <!-- Empty State -->
+    <div class="empty-state-card">
+        <div style="font-size: 2.65rem; margin-bottom: 0.5rem;">⏰</div>
+        <h3 style="font-size: 1.2rem; font-weight: 700; color: var(--navy-deep); margin-bottom: 0.35rem;">No Active Reminders</h3>
+        <p style="font-size: 0.9rem; max-width: 480px; margin: 0 auto 1.45rem;">
+            Schedule deadline or event reminders to receive timely alerts before cutoffs.
+        </p>
+        <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+            {% if available_notices %}
+                <button type="button" id="openNewReminderEmptyBtn" class="btn btn-brand">+ Set Reminder</button>
+            {% endif %}
+            <a href="{{ url_for('main.student_notices_page') }}" class="btn btn-secondary">Browse Notices</a>
+        </div>
+    </div>
+{% endif %}
+
+<!-- Set Reminder Modal -->
+{% if available_notices %}
+<div id="newReminderModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="newReminderModalTitle">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3 id="newReminderModalTitle" style="font-size: 1.15rem; font-weight: 700; color: var(--navy-deep);">Schedule Notice Reminder</h3>
+            <button type="button" id="closeNewReminderModalBtn" class="modal-close-btn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="newReminderForm" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('main.student_reminders_page') }}">
+
+                <div class="form-group">
+                    <label for="reminderNoticeSelect" class="form-label">Select Notice *</label>
+                    <select id="reminderNoticeSelect" class="form-control" required>
+                        <option value="" disabled selected>Choose an upcoming notice...</option>
+                        {% for n in available_notices %}
+                            <option value="{{ n.id }}">
+                                {{ n.title }} ({{ (n.deadline or n.event_date).strftime('%b %d, %Y') }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="reminderPresetSelect" class="form-label">When to Alert *</label>
+                    <select name="timing_preset" id="reminderPresetSelect" class="form-control">
+                        <option value="1d" selected>1 Day Before (24 hours prior)</option>
+                        <option value="3d">3 Days Before</option>
+                        <option value="1h">1 Hour Before</option>
+                        <option value="custom">Custom Date &amp; Time</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="customReminderDateGroup" style="display: none;">
+                    <label for="customReminderDateInput" class="form-label">Custom Date &amp; Time *</label>
+                    <input type="datetime-local" name="custom_reminder_date" id="customReminderDateInput" class="form-control">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="reminderChannelSelect" class="form-label">Delivery Channel</label>
+                    <select name="reminder_type" id="reminderChannelSelect" class="form-control">
+                        <option value="in_app">🔔 In-App Notification</option>
+                        <option value="email">📧 Institutional Email</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                    <button type="button" id="cancelNewReminderBtn" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Schedule Reminder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    (function () {
+        const modal = document.getElementById("newReminderModal");
+        const openBtn = document.getElementById("openNewReminderModalBtn");
+        const openEmptyBtn = document.getElementById("openNewReminderEmptyBtn");
+        const closeBtn = document.getElementById("closeNewReminderModalBtn");
+        const cancelBtn = document.getElementById("cancelNewReminderBtn");
+        const form = document.getElementById("newReminderForm");
+        const noticeSelect = document.getElementById("reminderNoticeSelect");
+        const presetSelect = document.getElementById("reminderPresetSelect");
+        const customGroup = document.getElementById("customReminderDateGroup");
+        const customInput = document.getElementById("customReminderDateInput");
+
+        function openModal() {
+            if (modal) modal.classList.add("active");
+        }
+        function closeModal() {
+            if (modal) modal.classList.remove("active");
+        }
+
+        if (openBtn) openBtn.addEventListener("click", openModal);
+        if (openEmptyBtn) openEmptyBtn.addEventListener("click", openModal);
+        if (closeBtn) closeBtn.addEventListener("click", closeModal);
+        if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+
+        if (presetSelect && customGroup && customInput) {
+            presetSelect.addEventListener("change", () => {
+                const isCustom = presetSelect.value === "custom";
+                customGroup.style.display = isCustom ? "block" : "none";
+                customInput.required = isCustom;
+            });
+        }
+
+        if (form && noticeSelect) {
+            form.addEventListener("submit", (e) => {
+                if (!noticeSelect.value) {
+                    e.preventDefault();
+                    if (typeof showToast === "function") showToast("Please select a notice first.", "warning");
+                    return;
+                }
+                form.action = `/notices/${noticeSelect.value}/reminder`;
+            });
+        }
+    })();
+
+    async function toggleReminderState(reminderId, btnEl) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const row = document.getElementById(`reminder-row-${reminderId}`);
+        const pill = document.getElementById(`reminder-pill-${reminderId}`);
+        const errBox = document.getElementById("reminderActionError");
+        const errMsg = document.getElementById("reminderActionErrorMsg");
+        if (errBox) errBox.style.display = "none";
+        btnEl.disabled = true;
+
+        try {
+            const resp = await fetch(`/api/reminders/${reminderId}/toggle`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                }
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            if (!data.success) throw new Error(data.error || "Toggle failed");
+
+            if (row) row.classList.toggle("is-muted", !data.is_enabled);
+            if (pill) {
+                const span = pill.querySelector("span");
+                if (data.is_enabled) {
+                    pill.style.backgroundColor = pill.dataset.activeBg || "#F3E8FF";
+                    pill.style.color = pill.dataset.activeFg || "#7C3AED";
+                    if (span) span.textContent = pill.dataset.activeLabel || "Active";
+                } else {
+                    pill.style.backgroundColor = "#F1F5F9";
+                    pill.style.color = "#64748B";
+                    if (span) span.textContent = "Muted";
+                }
+            }
+            btnEl.title = data.is_enabled ? "Mute reminder" : "Resume reminder";
+            if (typeof showToast === "function") {
+                showToast(data.is_enabled ? "Reminder resumed." : "Reminder muted.", "info");
+            }
+        } catch (err) {
+            if (errBox && errMsg) {
+                errMsg.textContent = "Could not toggle reminder state. Please try again.";
+                errBox.style.display = "flex";
+            }
+        } finally {
+            btnEl.disabled = false;
+        }
+    }
+
+    async function deleteReminderRow(event, reminderId, formEl) {
+        event.preventDefault();
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const btn = formEl.querySelector("button[type='submit']");
+        const row = document.getElementById(`reminder-row-${reminderId}`);
+        const errBox = document.getElementById("reminderActionError");
+        const errMsg = document.getElementById("reminderActionErrorMsg");
+        if (errBox) errBox.style.display = "none";
+        if (btn) btn.disabled = true;
+
+        try {
+            const resp = await fetch(`/api/reminders/${reminderId}/delete`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                }
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            if (!data.success) throw new Error(data.error || "Delete failed");
+
+            if (row) {
+                row.style.opacity = "0";
+                setTimeout(() => {
+                    row.remove();
+                    if (typeof showToast === "function") showToast("Reminder deleted.", "info");
+                    if (document.querySelectorAll(".reminder-item-row").length === 0) {
+                        window.location.reload();
+                    }
+                }, 180);
+            }
+        } catch (err) {
+            if (btn) btn.disabled = false;
+            if (errBox && errMsg) {
+                errMsg.textContent = "Could not delete reminder. Please try again.";
+                errBox.style.display = "flex";
+            }
+        }
+        return false;
+    }
+</script>
+{% endblock %}
+

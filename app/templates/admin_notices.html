@@ -1,0 +1,413 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Manage Notices – Admin Command Center{% endblock %}
+
+{% block header_search %}{% endblock %}
+
+{% block dashboard_content %}
+<!-- Frameless Header Banner matching Manage Notices reference screenshot -->
+<div class="admin-page-hero">
+    <div>
+        <h1 class="admin-page-title">Manage Notices</h1>
+        <p class="admin-page-subtitle">Create, update and manage all notices.</p>
+    </div>
+    <div class="banner-right">
+        <div class="banner-slogan">
+            Manage Notices.<br>Inform Students.
+        </div>
+        <img src="{{ url_for('static', filename='images/megaphone.svg') }}" alt="Megaphone" class="banner-megaphone-img">
+    </div>
+</div>
+
+<!-- Card 1: Add / Edit Notice Form -->
+<div class="dash-card" style="margin-bottom: 1.35rem;">
+    <div class="dash-card-header" style="margin-bottom: 1rem;">
+        <div class="dash-card-title">
+            <span style="width: 24px; height: 24px; border-radius: 50%; background: #2563EB; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem;" aria-hidden="true">
+                {% if edit_notice %}✎{% else %}+{% endif %}
+            </span>
+            <span>{% if edit_notice %}Edit Notice #{{ edit_notice.id }}{% else %}Add New Notice{% endif %}</span>
+        </div>
+        {% if edit_notice %}
+            <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                <a href="{{ url_for('main.review_notice', notice_id=edit_notice.id) }}" class="dash-card-header-link">
+                    Full OCR &amp; Deadline Review →
+                </a>
+                <a href="{{ url_for('main.admin_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page) }}" class="btn btn-sm btn-secondary">
+                    Cancel Edit
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+    <form action="{% if edit_notice %}{{ url_for('main.update_managed_notice_action', notice_id=edit_notice.id) }}{% else %}{{ url_for('main.create_manual_notice_action') }}{% endif %}"
+          method="POST" enctype="multipart/form-data" id="manageNoticeForm" data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <!-- Row 1: Title, Category, Status, Publish Date -->
+        <div class="manage-form-grid-4">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="manageTitleInput" class="form-label">Title <span style="color: #EF4444;">*</span></label>
+                <input type="text" id="manageTitleInput" name="title" class="form-control"
+                       value="{{ edit_notice.title if edit_notice else '' }}"
+                       placeholder="Enter notice title..." minlength="2" maxlength="255" required>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="manageCategorySelect" class="form-label">Category <span style="color: #EF4444;">*</span></label>
+                <select id="manageCategorySelect" name="category_id" class="form-control" required>
+                    <option value="" disabled {% if not edit_notice or not edit_notice.category_id %}selected{% endif %}>Select Category</option>
+                    {% for c in categories %}
+                        <option value="{{ c.id }}" {% if edit_notice and edit_notice.category_id == c.id %}selected{% endif %}>
+                            {{ c.category_name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="manageStatusSelect" class="form-label">Status <span style="color: #EF4444;">*</span></label>
+                {% set cur_status = edit_notice.status if edit_notice else 'published' %}
+                <select id="manageStatusSelect" name="status" class="form-control" required>
+                    <option value="published" {% if cur_status == 'published' %}selected{% endif %}>● Active (Published)</option>
+                    <option value="draft" {% if cur_status == 'draft' %}selected{% endif %}>● Draft</option>
+                    <option value="archived" {% if cur_status == 'archived' %}selected{% endif %}>● Archived</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="manageDateInput" class="form-label">Publish Date <span style="color: #EF4444;">*</span></label>
+                {% set cur_date = (edit_notice.event_date or edit_notice.created_at).strftime('%Y-%m-%d') if edit_notice and (edit_notice.event_date or edit_notice.created_at) else today_str %}
+                <input type="date" id="manageDateInput" name="publish_date" class="form-control" value="{{ cur_date }}" required>
+            </div>
+        </div>
+
+        <!-- Row 2: Notice Content & Optional File Upload -->
+        <div class="manage-form-grid-2">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="manageContentTextarea" class="form-label">Notice Content <span style="color: #EF4444;">*</span></label>
+                <textarea id="manageContentTextarea" name="description" class="form-control" rows="4"
+                          placeholder="Enter notice details...">{{ (edit_notice.description or edit_notice.extracted_text or '') if edit_notice else '' }}</textarea>
+            </div>
+
+            <div>
+                <label class="form-label">Upload File <span style="color: #64748B; font-weight: 400;">(Optional)</span></label>
+                <input type="file" name="notice_file" id="manageFileInput" accept=".pdf,.png,.jpg,.jpeg" style="display: none;">
+                <div class="manage-dropzone-compact" id="manageDropzone" role="button" tabindex="0"
+                     onclick="document.getElementById('manageFileInput').click()"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('manageFileInput').click();}">
+                    <span style="width: 34px; height: 34px; border-radius: 50%; background: #2563EB; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+                            <path d="M12 12v9"/>
+                            <path d="m16 16-4-4-4 4"/>
+                        </svg>
+                    </span>
+                    <div id="manageFileLabel" style="font-size: 0.82rem; font-weight: 600; color: #1E293B;">
+                        {% if edit_notice and edit_notice.original_filename %}
+                            Attached: {{ edit_notice.original_filename }} (click to replace)
+                        {% else %}
+                            Drag &amp; Drop or <span style="color: #2563EB; text-decoration: underline;">Choose File</span>
+                        {% endif %}
+                    </div>
+                    <div style="font-size: 0.7rem; color: #64748B;">
+                        Supported formats: PDF, JPG, PNG, JPEG | Max size: {{ max_upload_mb }}MB
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="manage-form-footer">
+            <button type="reset" id="manageResetBtn" class="btn btn-secondary">
+                <span>↻</span> Reset
+            </button>
+            <button type="submit" id="manageSubmitBtn" class="btn btn-brand">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="22" y1="2" x2="11" y2="13"/>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+                <span>{% if edit_notice %}Save Notice Changes{% else %}Publish Notice{% endif %}</span>
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Card 2: Notices List Table & Filters -->
+<div class="dash-card">
+    <div class="manage-list-header">
+        <div class="dash-card-title">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="7" height="7" x="3" y="3" rx="1"/>
+                <rect width="7" height="7" x="14" y="3" rx="1"/>
+                <rect width="7" height="7" x="14" y="14" rx="1"/>
+                <rect width="7" height="7" x="3" y="14" rx="1"/>
+            </svg>
+            <span>Notices List</span>
+        </div>
+
+        <form action="{{ url_for('main.admin_notices_page') }}" method="GET" id="manageFilterForm" class="manage-list-filters">
+            <div class="search-input-box" style="min-width: 200px; border-radius: 10px; padding: 0.42rem 0.85rem;">
+                <svg class="search-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input type="text" name="q" id="manageSearchInput" value="{{ search_query }}" placeholder="Search notices..." class="dash-search-input" aria-label="Search notices">
+            </div>
+
+            <select name="category" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by category">
+                <option value="">All Categories</option>
+                {% for c in categories %}
+                    <option value="{{ c.category_name }}" {% if effective_category and effective_category.lower() == c.category_name.lower() %}selected{% endif %}>
+                        {{ c.category_name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <select name="status" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by status">
+                <option value="">All Status</option>
+                <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Published</option>
+                <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+                <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option>
+            </select>
+
+            <select name="date_range" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by date range">
+                <option value="" {% if not date_range %}selected{% endif %}>Date Range</option>
+                <option value="today" {% if date_range == 'today' %}selected{% endif %}>Today</option>
+                <option value="7d" {% if date_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+                <option value="30d" {% if date_range == '30d' %}selected{% endif %}>Last 30 Days</option>
+                <option value="6m" {% if date_range == '6m' %}selected{% endif %}>Last 6 Months</option>
+            </select>
+
+            {% if search_query or status_filter or selected_category or date_range %}
+                <a href="{{ url_for('main.admin_notices_page') }}" style="font-size: 0.82rem; font-weight: 600; color: #2563EB; text-decoration: none;">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="recent-uploads-table admin-table-soft">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Published On</th>
+                    <th style="text-align: right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if notices %}
+                    {% for n in notices %}
+                        {% set cat_name = n.category.category_name if n.category else 'General' %}
+                        {% set cat_low = cat_name.lower() %}
+                        {% set pub_date = n.event_date or n.created_at %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" class="notice-row-title">
+                                    {% if n.file_type == 'pdf' %}
+                                        <span class="doc-badge-icon" style="background-color: #FEE2E2; color: #DC2626;">PDF</span>
+                                    {% elif n.file_type in ['png', 'jpg', 'jpeg'] %}
+                                        <span class="doc-badge-icon" style="background-color: #DBEAFE; color: #2563EB;">IMG</span>
+                                    {% else %}
+                                        <span class="doc-badge-icon" style="background-color: #E0E7FF; color: #4338CA;">DOC</span>
+                                    {% endif %}
+                                    <span>{{ n.title }}</span>
+                                </a>
+                            </td>
+                            <td>
+                                <span class="notice-pill-badge" style="
+                                    {% if 'exam' in cat_low %}background: #E6F0FF; color: #2563EB;
+                                    {% elif 'event' in cat_low %}background: #FFF3E6; color: #EA580C;
+                                    {% elif 'place' in cat_low %}background: #ECEBFF; color: #4F46E5;
+                                    {% elif 'workshop' in cat_low %}background: #E6F8F0; color: #059669;
+                                    {% elif 'intern' in cat_low %}background: #DCFCE7; color: #15803D;
+                                    {% elif 'hack' in cat_low %}background: #FEF3C7; color: #B45309;
+                                    {% elif 'scholar' in cat_low %}background: #F3E8FF; color: #7C3AED;
+                                    {% else %}background: #F1F5F9; color: #475569;{% endif %}">
+                                    {{ cat_name }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if n.status == 'published' %}
+                                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">• Published</span>
+                                {% elif n.status == 'draft' %}
+                                    <span class="notice-pill-badge" style="background: #FEF3C7; color: #B45309;">• Draft</span>
+                                {% else %}
+                                    <span class="notice-pill-badge" style="background: #F1F5F9; color: #64748B;">• Archived</span>
+                                {% endif %}
+                            </td>
+                            <td style="color: #64748B; font-size: 0.84rem; white-space: nowrap;">
+                                {{ pub_date.strftime('%b %d, %Y') if pub_date else '—' }}
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <div class="manage-action-icons">
+                                    <a href="{{ url_for('main.notice_details', notice_id=n.id) }}"
+                                       class="action-icon-btn" title="View Notice" aria-label="View {{ n.title }}">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </a>
+
+                                    <a href="{{ url_for('main.admin_notices_page', edit=n.id, q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page) }}"
+                                       class="action-icon-btn" title="Edit Notice" aria-label="Edit {{ n.title }}">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 20h9"/>
+                                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                                        </svg>
+                                    </a>
+
+                                    <form action="{{ url_for('main.delete_notice_action', notice_id=n.id) }}" method="POST" style="display: inline;"
+                                          onsubmit="return confirm('Delete notice circular permanently? Any attached document will also be removed.');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else url_for('main.admin_notices_page') }}">
+                                        <button type="submit" class="action-icon-btn danger" title="Delete Notice" aria-label="Delete {{ n.title }}">
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                                <polyline points="3 6 5 6 21 6"/>
+                                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; padding: 2.25rem; color: #64748B;">
+                            No notices match the filter criteria.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #F1F5F9; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="font-size: 0.84rem; color: #64748B;">
+            Showing {{ start_num }}–{{ end_num }} of {{ total_count }} {{ 'notice' if total_count == 1 else 'notices' }}
+        </div>
+        <nav class="pagination-bar" style="margin-top: 0;" aria-label="Manage notices pagination">
+            {% if page > 1 %}
+                <a href="{{ url_for('main.admin_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page - 1) }}" class="page-btn" aria-label="Previous page">&lsaquo;</a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Previous page">&lsaquo;</button>
+            {% endif %}
+            {% for p in range(1, total_pages + 1) %}
+                <a href="{{ url_for('main.admin_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=p) }}"
+                   class="page-btn {% if p == page %}active{% endif %}"
+                   {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+                <a href="{{ url_for('main.admin_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page + 1) }}" class="page-btn" aria-label="Next page">&rsaquo;</a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Next page">&rsaquo;</button>
+            {% endif %}
+        </nav>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const manageForm = document.getElementById('manageNoticeForm');
+        const fileInput = document.getElementById('manageFileInput');
+        const dropzone = document.getElementById('manageDropzone');
+        const fileLabel = document.getElementById('manageFileLabel');
+        const resetBtn = document.getElementById('manageResetBtn');
+        const contentArea = document.getElementById('manageContentTextarea');
+
+        function validateSelectedFile(file) {
+            if (!file || !manageForm) return false;
+            const maxBytes = parseInt(manageForm.dataset.maxBytes || (16 * 1024 * 1024), 10);
+            const allowedExts = ['.pdf', '.png', '.jpg', '.jpeg'];
+            const lower = (file.name || '').toLowerCase();
+            if (!allowedExts.some(ext => lower.endsWith(ext))) {
+                if (typeof showToast === 'function') showToast('Unsupported format. Allowed: PDF, PNG, JPG, JPEG.', 'error');
+                fileInput.value = '';
+                return false;
+            }
+            if (file.size <= 0) {
+                if (typeof showToast === 'function') showToast('Selected file is empty.', 'error');
+                fileInput.value = '';
+                return false;
+            }
+            if (file.size > maxBytes) {
+                const mb = Math.round(maxBytes / (1024 * 1024));
+                if (typeof showToast === 'function') showToast(`File exceeds maximum size of ${mb}MB.`, 'error');
+                fileInput.value = '';
+                return false;
+            }
+            if (fileLabel) fileLabel.textContent = `Selected: ${file.name}`;
+            return true;
+        }
+
+        if (fileInput) {
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) validateSelectedFile(e.target.files[0]);
+            });
+        }
+
+        if (dropzone && fileInput) {
+            ['dragenter', 'dragover'].forEach(ev => {
+                dropzone.addEventListener(ev, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.style.borderColor = '#2563EB';
+                    dropzone.style.backgroundColor = '#EFF6FF';
+                });
+            });
+            ['dragleave', 'drop'].forEach(ev => {
+                dropzone.addEventListener(ev, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.style.borderColor = '#93C5FD';
+                    dropzone.style.backgroundColor = '#F8FAFC';
+                });
+            });
+            dropzone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    const dt = new DataTransfer();
+                    dt.items.add(files[0]);
+                    fileInput.files = dt.files;
+                    validateSelectedFile(files[0]);
+                }
+            });
+        }
+
+        if (manageForm) {
+            manageForm.addEventListener('submit', (e) => {
+                const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+                const contentVal = contentArea ? contentArea.value.trim() : '';
+                if (!hasFile && contentVal.length < 3) {
+                    e.preventDefault();
+                    if (typeof showToast === 'function') showToast('Please enter Notice Content or attach a valid document.', 'warning');
+                }
+            });
+        }
+
+        if (resetBtn && fileInput && fileLabel) {
+            resetBtn.addEventListener('click', () => {
+                fileInput.value = '';
+                fileLabel.innerHTML = 'Drag &amp; Drop or <span style="color: #2563EB; text-decoration: underline;">Choose File</span>';
+            });
+        }
+
+        const filterForm = document.getElementById('manageFilterForm');
+        const filterSearch = document.getElementById('manageSearchInput');
+        if (filterForm && filterSearch) {
+            let timer = null;
+            let lastVal = filterSearch.value;
+            filterSearch.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (filterSearch.value !== lastVal) {
+                        lastVal = filterSearch.value;
+                        filterForm.submit();
+                    }
+                }, 450);
+            });
+        }
+    })();
+</script>
+{% endblock %}

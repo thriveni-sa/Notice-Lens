@@ -1,0 +1,147 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Category Management – Admin Command Center{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <h1 style="font-size: 1.5rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">Category Taxonomy Management</h1>
+            <p style="font-size: 0.88rem; color: #64748B;">Create, rename, organize, and inspect circular distributions across institutional categories.</p>
+        </div>
+        <button type="button" id="openCreateCategoryBtn" class="btn btn-brand"
+                onclick="document.getElementById('createCategoryModal').classList.add('active')">
+            + Add Category
+        </button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem;">
+        {% for c in categories %}
+            {% set n_count = category_counts.get(c.id, 0) %}
+            <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                        <span style="font-size: 1.5rem;">
+                            {% if 'exam' in c.category_name.lower() %}🎓
+                            {% elif 'workshop' in c.category_name.lower() %}🔧
+                            {% elif 'intern' in c.category_name.lower() %}💼
+                            {% elif 'hack' in c.category_name.lower() %}🏆
+                            {% elif 'event' in c.category_name.lower() %}📅
+                            {% elif 'place' in c.category_name.lower() %}👥
+                            {% elif 'scholar' in c.category_name.lower() %}⭐
+                            {% elif 'acad' in c.category_name.lower() %}📖
+                            {% else %}📄{% endif %}
+                        </span>
+                        <span class="notice-pill-badge" style="background: #E6F0FF; color: #2563EB;">
+                            {{ n_count }} {{ 'Notice' if n_count == 1 else 'Notices' }}
+                        </span>
+                    </div>
+                    <div style="font-size: 1.05rem; font-weight: 700; color: #101D5A; margin-bottom: 0.35rem;">
+                        {{ c.category_name }}
+                    </div>
+                    <p style="font-size: 0.82rem; color: #64748B; line-height: 1.35;">
+                        {{ c.description or 'Academic notice classification' }}
+                    </p>
+                </div>
+                <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <a href="{{ url_for('main.admin_notices_page', category=c.category_name) }}" style="font-size: 0.82rem; font-weight: 600; color: #2563EB; text-decoration: none;">
+                        View Circulars →
+                    </a>
+                    <div style="display: flex; gap: 0.4rem;">
+                        <button type="button"
+                                class="btn btn-sm btn-secondary"
+                                data-cat-id="{{ c.id }}"
+                                data-cat-name="{{ c.category_name }}"
+                                data-cat-desc="{{ c.description or '' }}"
+                                onclick="openEditCategoryModal(this)">
+                            Edit
+                        </button>
+                        <form action="{{ url_for('main.delete_category_action', category_id=c.id) }}" method="POST" style="display: inline;"
+                              onsubmit="return confirm('Delete category {{ c.category_name }}? Linked notices will remain available without a category.');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm" style="background: #FEE2E2; color: #DC2626; border: none; border-radius: 6px; padding: 0.3rem 0.65rem; font-weight: 600; font-size: 0.78rem; cursor: pointer;">
+                                Delete
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="empty-state-card" style="grid-column: 1 / -1;">
+                <h3 style="color: #101D5A;">No Categories Defined</h3>
+                <p>Add your first notice category to organize circulars.</p>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Create Category Modal -->
+<div id="createCategoryModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="createCatTitle">
+    <div class="modal-content" style="max-width: 480px;">
+        <div class="modal-header">
+            <h3 id="createCatTitle" style="font-size: 1.15rem; font-weight: 700; color: #101D5A;">Create New Category</h3>
+            <button type="button" class="modal-close-btn" onclick="document.getElementById('createCategoryModal').classList.remove('active')" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form action="{{ url_for('main.create_category_action') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="newCategoryName" class="form-label">Category Name *</label>
+                    <input type="text" id="newCategoryName" name="category_name" class="form-control" minlength="2" maxlength="100" required placeholder="e.g. Scholarships">
+                </div>
+                <div class="form-group">
+                    <label for="newCategoryDesc" class="form-label">Description</label>
+                    <textarea id="newCategoryDesc" name="description" class="form-control" rows="3" placeholder="Brief description of circulars in this category..."></textarea>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('createCategoryModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Create Category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Category Modal -->
+<div id="editCategoryModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editCatTitle">
+    <div class="modal-content" style="max-width: 480px;">
+        <div class="modal-header">
+            <h3 id="editCatTitle" style="font-size: 1.15rem; font-weight: 700; color: #101D5A;">Edit Category</h3>
+            <button type="button" class="modal-close-btn" onclick="document.getElementById('editCategoryModal').classList.remove('active')" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="editCategoryForm" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="editCategoryName" class="form-label">Category Name *</label>
+                    <input type="text" id="editCategoryName" name="category_name" class="form-control" minlength="2" maxlength="100" required>
+                </div>
+                <div class="form-group">
+                    <label for="editCategoryDesc" class="form-label">Description</label>
+                    <textarea id="editCategoryDesc" name="description" class="form-control" rows="3"></textarea>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('editCategoryModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function openEditCategoryModal(btn) {
+        const id = btn.dataset.catId;
+        const name = btn.dataset.catName || "";
+        const desc = btn.dataset.catDesc || "";
+        const form = document.getElementById("editCategoryForm");
+        const nameInput = document.getElementById("editCategoryName");
+        const descInput = document.getElementById("editCategoryDesc");
+        if (form) form.action = `/admin/categories/${id}/edit`;
+        if (nameInput) nameInput.value = name;
+        if (descInput) descInput.value = desc;
+        document.getElementById("editCategoryModal").classList.add("active");
+    }
+</script>
+{% endblock %}
+

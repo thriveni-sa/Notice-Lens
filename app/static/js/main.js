@@ -4,6 +4,7 @@
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+    initDashboardShell();
     initSearchAndFilters();
     initSaveNoticeButtons();
     initModals();
@@ -12,6 +13,19 @@ document.addEventListener("DOMContentLoaded", () => {
     initSystemProbes();
     initNotifications();
 });
+
+/**
+ * Escape HTML special characters before injecting text into templates.
+ */
+function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
 
 /**
  * Toast Notification Utility
@@ -33,7 +47,7 @@ function showToast(message, type = "info") {
     if (type === "warning") icon = "⚠️";
     if (type === "error") icon = "❌";
 
-    toast.innerHTML = `<span>${icon}</span><span>${message}</span>`;
+    toast.innerHTML = `<span>${icon}</span><span>${escapeHtml(message)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -139,21 +153,9 @@ function initSaveNoticeButtons() {
             e.stopPropagation();
 
             const noticeId = btn.dataset.noticeId;
-            const isCurrentlySaved = btn.classList.contains("saved");
-
-            // Optimistic UI update
-            if (isCurrentlySaved) {
-                btn.classList.remove("saved");
-                btn.innerHTML = `<span>🔖</span> Save Notice`;
-                showToast("Notice removed from your saved bookmarks", "info");
-            } else {
-                btn.classList.add("saved");
-                btn.innerHTML = `<span>★</span> Saved`;
-                showToast("Notice bookmarked to your saved collection!", "success");
-            }
-
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+            btn.disabled = true;
 
             try {
                 const response = await fetch(`/api/notices/${noticeId}/toggle-save`, {
@@ -164,11 +166,25 @@ function initSaveNoticeButtons() {
                     }
                 });
                 if (!response.ok) {
-                    throw new Error("Failed to update bookmark status");
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                if (!data.success) {
+                    throw new Error(data.error || "Bookmark toggle failed");
+                }
+                if (data.saved) {
+                    btn.classList.add("saved");
+                    btn.innerHTML = `<span>★</span> Saved to Bookmarks`;
+                    showToast("Notice bookmarked to your saved collection!", "success");
+                } else {
+                    btn.classList.remove("saved");
+                    btn.innerHTML = `<span>🔖</span> Bookmark & Save Notice`;
+                    showToast("Notice removed from your saved bookmarks", "info");
                 }
             } catch (err) {
-                // Revert on network error
-                console.warn("Save sync note:", err.message);
+                showToast("Could not update bookmark. Please sign in and try again.", "error");
+            } finally {
+                btn.disabled = false;
             }
         });
     });
@@ -445,20 +461,24 @@ function initNotifications() {
                 }
 
                 const icon = item.notification_type === "deadline" ? "⏰" : (item.notification_type === "event" ? "📅" : "🔔");
+                const noticeIdNum = item.notice_id ? parseInt(item.notice_id, 10) : null;
+                const safeTitle = escapeHtml(item.title);
+                const safeMessage = escapeHtml(item.message);
+                const safeDate = item.created_at ? escapeHtml(new Date(item.created_at).toLocaleDateString()) : '';
 
                 itemDiv.innerHTML = `
                     <span style="font-size: 1.1rem; line-height: 1;">${icon}</span>
                     <div style="flex: 1; min-width: 0;">
                         <div style="font-size: 0.82rem; font-weight: ${item.is_read ? '500' : '700'}; color: var(--navy-900);">
-                            ${item.title}
+                            ${safeTitle}
                         </div>
                         <div style="font-size: 0.75rem; color: var(--navy-700); margin-top: 0.15rem; line-height: 1.35;">
-                            ${item.message}
+                            ${safeMessage}
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.35rem; font-size: 0.7rem; color: var(--text-muted);">
-                            <span>${item.created_at ? new Date(item.created_at).toLocaleDateString() : ''}</span>
-                            <div style="display: flex; gap: 0.4rem;">
-                                ${item.notice_id ? `<a href="/notices/${item.notice_id}" style="color: var(--primary); font-weight: 600;">View</a>` : ''}
+                            <span>${safeDate}</span>
+                            <div style="display: flex; gap: 0.45rem;">
+                                ${noticeIdNum ? `<a href="/notices/${noticeIdNum}" class="notif-view-link" data-id="${item.id}" data-read="${item.is_read ? '1' : '0'}" style="color: var(--primary); font-weight: 600;">View</a>` : ''}
                                 ${!item.is_read ? `<button type="button" class="mark-single-read-btn" data-id="${item.id}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; text-decoration: underline; font-size: 0.7rem;">Dismiss</button>` : ''}
                             </div>
                         </div>
@@ -466,6 +486,22 @@ function initNotifications() {
                 `;
 
                 container.appendChild(itemDiv);
+            });
+
+            // Mark unread notifications as read when clicking View
+            container.querySelectorAll(".notif-view-link").forEach(link => {
+                link.addEventListener("click", () => {
+                    if (link.dataset.read === "0") {
+                        fetch(`/api/notifications/${link.dataset.id}/read`, {
+                            method: "POST",
+                            keepalive: true,
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRFToken": csrfToken
+                            }
+                        }).catch(() => {});
+                    }
+                });
             });
 
             // Bind single read buttons
@@ -503,11 +539,20 @@ function initNotifications() {
 
     bellBtn.addEventListener("click", (e) => {
         e.stopPropagation();
+        const profileMenu = document.getElementById("userProfileMenu");
+        const profileBtn = document.getElementById("userProfileBtn");
+        if (profileMenu && profileMenu.classList.contains("active")) {
+            profileMenu.classList.remove("active");
+            if (profileBtn) profileBtn.setAttribute("aria-expanded", "false");
+        }
+
         const isOpen = dropdown.style.display === "block";
         if (isOpen) {
             dropdown.style.display = "none";
+            bellBtn.setAttribute("aria-expanded", "false");
         } else {
             dropdown.style.display = "block";
+            bellBtn.setAttribute("aria-expanded", "true");
             loadNotifications();
         }
     });
@@ -540,6 +585,100 @@ function initNotifications() {
     document.addEventListener("click", (e) => {
         if (!dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
             dropdown.style.display = "none";
+            bellBtn.setAttribute("aria-expanded", "false");
+        }
+    });
+}
+
+/**
+ * Shared Dashboard Shell: Responsive Sidebar Drawer & Common Profile Dropdown
+ */
+function initDashboardShell() {
+    const sidebar = document.getElementById("dashboardSidebar");
+    const backdrop = document.getElementById("sidebarBackdrop");
+    const openBtn = document.getElementById("mobileSidebarToggle");
+    const closeBtn = document.getElementById("sidebarCloseBtn");
+
+    function closeSidebar() {
+        if (!sidebar) return;
+        sidebar.classList.remove("open");
+        if (backdrop) backdrop.classList.remove("active");
+        if (openBtn) openBtn.setAttribute("aria-expanded", "false");
+        document.body.style.overflow = "";
+    }
+
+    function openSidebar() {
+        if (!sidebar) return;
+        sidebar.classList.add("open");
+        if (backdrop) backdrop.classList.add("active");
+        if (openBtn) openBtn.setAttribute("aria-expanded", "true");
+        document.body.style.overflow = "hidden";
+    }
+
+    if (openBtn && sidebar) {
+        openBtn.addEventListener("click", () => {
+            if (sidebar.classList.contains("open")) {
+                closeSidebar();
+            } else {
+                openSidebar();
+            }
+        });
+    }
+
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeSidebar);
+    }
+
+    if (backdrop) {
+        backdrop.addEventListener("click", closeSidebar);
+    }
+
+    window.addEventListener("resize", () => {
+        if (window.innerWidth > 1024 && sidebar && sidebar.classList.contains("open")) {
+            closeSidebar();
+        }
+    });
+
+    // Common Header Profile Dropdown
+    const profileBtn = document.getElementById("userProfileBtn");
+    const profileMenu = document.getElementById("userProfileMenu");
+
+    if (profileBtn && profileMenu) {
+        profileBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const notifDropdown = document.getElementById("notificationDropdown");
+            const bellBtn = document.getElementById("notificationBellBtn");
+            if (notifDropdown && notifDropdown.style.display === "block") {
+                notifDropdown.style.display = "none";
+                if (bellBtn) bellBtn.setAttribute("aria-expanded", "false");
+            }
+
+            const isOpen = profileMenu.classList.toggle("active");
+            profileBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        });
+
+        document.addEventListener("click", (e) => {
+            if (!profileMenu.contains(e.target) && !profileBtn.contains(e.target)) {
+                profileMenu.classList.remove("active");
+                profileBtn.setAttribute("aria-expanded", "false");
+            }
+        });
+    }
+
+    // Close open shell drawers/menus with Escape key
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            closeSidebar();
+            if (profileMenu && profileMenu.classList.contains("active")) {
+                profileMenu.classList.remove("active");
+                if (profileBtn) profileBtn.setAttribute("aria-expanded", "false");
+            }
+            const notifDropdown = document.getElementById("notificationDropdown");
+            const bellBtn = document.getElementById("notificationBellBtn");
+            if (notifDropdown && notifDropdown.style.display === "block") {
+                notifDropdown.style.display = "none";
+                if (bellBtn) bellBtn.setAttribute("aria-expanded", "false");
+            }
         }
     });
 }

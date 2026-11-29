@@ -106,8 +106,9 @@ def seed_baseline_data():
     if not student_user:
         student_pass = os.getenv("STUDENT_PASSWORD", "StudentPassword123!")
         student_user = User(
-            full_name="Alex Student",
+            full_name="Sharanya",
             email=student_email,
+            student_id="1SJ22CS001",
             role=User.ROLE_STUDENT,
             department="Computer Science",
             academic_year="3rd Year",
@@ -115,6 +116,12 @@ def seed_baseline_data():
         )
         db.session.add(student_user)
         logger.info("  + Created default Student account: %s", student_email)
+    else:
+        if not student_user.student_id:
+            student_user.student_id = "1SJ22CS001"
+        if student_user.full_name == "Alex Student":
+            student_user.full_name = "Sharanya"
+        db.session.add(student_user)
 
     db.session.commit()
 

@@ -40,9 +40,41 @@ def generate_stored_filename(original_filename: str) -> str:
     return f"{unique_prefix}_{clean_base}"
 
 
+MAGIC_SIGNATURES = {
+    "pdf": (b"%PDF-",),
+    "png": (b"\x89PNG\r\n\x1a\n",),
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+}
+
+
+def _validate_stream_signature(file_storage, ext: str) -> Tuple[bool, Optional[str]]:
+    """Verify non-empty file stream and magic header signature when a stream is provided."""
+    stream = getattr(file_storage, "stream", None)
+    if stream is None or not hasattr(stream, "read") or not hasattr(stream, "seek"):
+        return True, None
+
+    try:
+        pos = stream.tell() if hasattr(stream, "tell") else 0
+        stream.seek(0)
+        header = stream.read(16)
+        stream.seek(pos)
+    except Exception:
+        return True, None
+
+    if not header:
+        return False, "Uploaded file is empty. Please upload a valid PDF or image document."
+
+    expected = MAGIC_SIGNATURES.get(ext)
+    if expected and not any(header.startswith(sig) for sig in expected):
+        return False, f"File contents do not match the '.{ext}' format. Please upload an authentic {ext.upper()} file."
+
+    return True, None
+
+
 def validate_file_upload(file_storage, allowed_extensions: Set[str]) -> Tuple[bool, Optional[str]]:
     """
-    Validate uploaded file storage object for extension and MIME type.
+    Validate uploaded file storage object for extension, MIME type, non-empty stream, and magic header.
     """
     if not file_storage or not file_storage.filename or not file_storage.filename.strip():
         return False, "No document file was selected for upload."
@@ -55,4 +87,5 @@ def validate_file_upload(file_storage, allowed_extensions: Set[str]) -> Tuple[bo
     if content_type and content_type.lower() not in ALLOWED_MIME_TYPES and content_type != "application/octet-stream":
         return False, f"Invalid file content type '{content_type}'."
 
-    return True, None
+    ext = filename.rsplit(".", 1)[1].lower()
+    return _validate_stream_signature(file_storage, ext)

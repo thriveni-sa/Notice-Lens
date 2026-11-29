@@ -84,6 +84,7 @@ def generate_reminders_and_alerts(user_id: Optional[int] = None, now: Optional[d
 
     for rem in triggered_reminders:
         notice = rem.notice
+        rem_user = rem.user or db.session.get(User, rem.user_id)
         if not notice or notice.status != Notice.STATUS_PUBLISHED:
             continue
 
@@ -91,15 +92,31 @@ def generate_reminders_and_alerts(user_id: Optional[int] = None, now: Optional[d
         title = f"Reminder: {notice.title}"
         msg = f"Submission deadline or event is approaching on {deadline_str}. Venue: {notice.venue or 'Campus'}."
 
-        notif = create_in_app_notification(
-            user_id=rem.user_id,
-            notice_id=rem.notice_id,
-            title=title,
-            message=msg,
-            notification_type=Notification.TYPE_DEADLINE
-        )
-        if notif:
-            created_notifications.append(notif)
+        if not rem_user or getattr(rem_user, "in_app_alerts_enabled", True):
+            notif = create_in_app_notification(
+                user_id=rem.user_id,
+                notice_id=rem.notice_id,
+                title=title,
+                message=msg,
+                notification_type=Notification.TYPE_DEADLINE
+            )
+            if notif:
+                created_notifications.append(notif)
+
+        if (
+            rem.reminder_type == ReminderSetting.TYPE_EMAIL
+            and rem_user
+            and getattr(rem_user, "email_notifications_enabled", True)
+        ):
+            from app.services.email_service import send_deadline_email
+            send_deadline_email(
+                recipient_email=rem_user.email,
+                recipient_name=rem_user.full_name,
+                notice_title=notice.title,
+                deadline_str=deadline_str,
+                notice_id=notice.id,
+                venue=notice.venue
+            )
 
         # Disable one-shot reminder after firing to prevent re-triggering
         rem.is_enabled = False
@@ -118,6 +135,10 @@ def generate_reminders_and_alerts(user_id: Optional[int] = None, now: Optional[d
 
     for item in saved_records:
         notice = item.notice
+        saved_user = item.user or db.session.get(User, item.user_id)
+        if saved_user and not getattr(saved_user, "in_app_alerts_enabled", True):
+            continue
+
         time_left = notice.deadline.replace(tzinfo=None) - now
         hours_left = max(1, int(time_left.total_seconds() // 3600))
         time_str = f"in {hours_left} hours" if hours_left < 24 else "tomorrow"

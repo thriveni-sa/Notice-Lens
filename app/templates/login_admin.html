@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Command Center Login – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="container-narrow" style="max-width: 480px; margin: 2.5rem auto;">
+    <div class="form-card" style="background: #FFFFFF; border: 1px solid #DCE6FF; border-radius: 16px; padding: 2.25rem; box-shadow: 0 4px 16px rgba(16, 29, 90, 0.05);">
+        <div class="form-header" style="text-align: center; margin-bottom: 1.75rem;">
+            <div style="width: 54px; height: 54px; margin: 0 auto 1rem; display: flex; align-items: center; justify-content: center; background: #EFF6FF; border-radius: 14px; border: 1px solid #BFDBFE;">
+                <span style="font-size: 1.75rem;">🛡️</span>
+            </div>
+            <h1 style="font-size: 1.6rem; font-weight: 800; color: #101D5A; margin-bottom: 0.35rem;">Admin Command Center</h1>
+            <p style="color: #64748B; font-size: 0.9rem;">Notice Ingestion, OCR Processing & Management</p>
+        </div>
+
+        <!-- Quick Demo Switcher -->
+        <div class="demo-accounts-box" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; font-weight: 600; color: #1E293B; margin-bottom: 0.5rem;">
+                <span>🛡️ Administrator Autofill:</span>
+                <span style="background: #EFF6FF; color: #2563EB; padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.72rem;">Authorized</span>
+            </div>
+            <button type="button" id="fillAdminDemoBtn" class="btn btn-sm" style="width: 100%; background: #2563EB; color: white; border: none; padding: 0.45rem; border-radius: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">
+                Fill Admin Credentials (admin@college.edu)
+            </button>
+        </div>
+
+        <form action="{{ url_for('main.admin_login_page') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if next_url %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+            {% endif %}
+            
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="adminEmail" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.4rem;">
+                    Administrator Email Address
+                </label>
+                <input type="email" id="adminEmail" name="email" class="form-control" 
+                       placeholder="admin@college.edu" 
+                       required autofocus
+                       style="width: 100%; padding: 0.7rem 0.9rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.92rem; outline: none; box-sizing: border-box;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+                    <label for="adminPassword" class="form-label" style="font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0;">Password</label>
+                    <button type="button" id="togglePasswordBtn" style="background: none; border: none; font-size: 0.8rem; color: #2563EB; cursor: pointer;">Show Password</button>
+                </div>
+                <input type="password" id="adminPassword" name="password" class="form-control" placeholder="••••••••••••" required
+                       style="width: 100%; padding: 0.7rem 0.9rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.92rem; outline: none; box-sizing: border-box;">
+            </div>
+
+            <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem;">
+                <input type="checkbox" id="rememberMe" name="remember_me" checked style="accent-color: #2563EB; cursor: pointer;">
+                <label for="rememberMe" style="font-size: 0.85rem; color: #475569; cursor: pointer;">Remember this session</label>
+            </div>
+
+            <button type="submit" class="btn" style="width: 100%; justify-content: center; padding: 0.85rem; font-size: 1rem; border-radius: 8px; cursor: pointer; background: #2563EB; color: #FFFFFF; font-weight: 600; border: none; display: flex; align-items: center; gap: 0.5rem;">
+                <span>🛡️ Enter Command Center</span>
+            </button>
+        </form>
+
+        <div style="margin-top: 1.75rem; text-align: center; border-top: 1px solid #E2E8F0; padding-top: 1.25rem; font-size: 0.88rem; color: #64748B;">
+            Looking for student access? 
+            <a href="{{ url_for('main.student_login_page') }}" style="font-weight: 600; color: #2563EB;">Student Portal →</a>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('fillAdminDemoBtn')?.addEventListener('click', function() {
+        document.getElementById('adminEmail').value = 'admin@college.edu';
+        document.getElementById('adminPassword').value = 'AdminPassword123!';
+    });
+
+    const toggleBtn = document.getElementById('togglePasswordBtn');
+    const pwdInput = document.getElementById('adminPassword');
+    if (toggleBtn && pwdInput) {
+        toggleBtn.addEventListener('click', function() {
+            if (pwdInput.type === 'password') {
+                pwdInput.type = 'text';
+                toggleBtn.textContent = 'Hide Password';
+            } else {
+                pwdInput.type = 'password';
+                toggleBtn.textContent = 'Show Password';
+            }
+        });
+    }
+</script>
+{% endblock %}
+

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="100%" height="auto" fill="none">
+  <!-- Desk Base -->
+  <line x1="10" y1="110" x2="150" y2="110" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Student Body & Hoodie -->
+  <path d="M40 110 C40 85 52 75 75 75 C98 75 110 85 110 110 Z" fill="#2563EB"/>
+  <!-- Hoodie Collar / Drawstrings -->
+  <path d="M68 76 L75 88 L82 76" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="75" cy="80" r="1.5" fill="#ffffff"/>
+
+  <!-- Head & Hair -->
+  <!-- Neck -->
+  <rect x="71" y="65" width="8" height="12" fill="#fed7aa"/>
+  <!-- Face -->
+  <circle cx="75" cy="54" r="14" fill="#fde68a"/>
+  <!-- Hair -->
+  <path d="M61 52 C61 38 72 34 85 36 C91 38 92 46 90 52 C88 44 80 40 72 42 C66 44 63 48 61 52 Z" fill="#1e293b"/>
+  <!-- Ear -->
+  <circle cx="63" cy="55" r="2.5" fill="#fde68a"/>
+  <!-- Smile & Eye (Profile/3/4 view) -->
+  <circle cx="80" cy="52" r="1.5" fill="#1e293b"/>
+  <path d="M78 58 Q82 61 85 57" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>
+
+  <!-- Arms / Typing -->
+  <path d="M50 100 C58 92 78 94 92 100" stroke="#1d4ed8" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <!-- Hands -->
+  <circle cx="94" cy="100" r="4" fill="#fde68a"/>
+
+  <!-- Laptop Base & Screen -->
+  <!-- Laptop Base on desk -->
+  <polygon points="86,108 136,108 130,102 92,102" fill="#94a3b8"/>
+  <!-- Laptop Screen Lid (Open at angle) -->
+  <polygon points="98,72 136,68 136,102 98,102" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
+  <!-- Screen glow / Logo -->
+  <polygon points="101,75 133,71 133,99 101,99" fill="#f8fafc"/>
+  <circle cx="117" cy="85" r="3" fill="#3b82f6" opacity="0.6"/>
+
+  <!-- Little sparks / focus lines -->
+  <path d="M115 54 L119 48" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/>
+  <path d="M126 58 L133 54" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/>
+  <path d="M102 60 L96 55" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/>
+</svg>
+

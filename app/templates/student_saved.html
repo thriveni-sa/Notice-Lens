@@ -1,0 +1,358 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Saved Notices – NoticeLens{% endblock %}
+
+{% block header_search %}{% endblock %}
+
+{% block dashboard_content %}
+<!-- Page Header matching Reference Image 1 -->
+<div class="saved-page-header">
+    <div class="saved-page-title-row">
+        <span class="saved-page-bookmark-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+            </svg>
+        </span>
+        <h1 class="page-title">Saved Notices</h1>
+    </div>
+    <p class="page-subtitle">Your saved notices for quick access anytime.</p>
+</div>
+
+<!-- Search & Sort Toolbar matching Reference Image 1 -->
+<form action="{{ url_for('main.student_saved_page') }}" method="GET" id="savedSearchForm" class="saved-toolbar">
+    <div class="saved-search-box">
+        <svg class="search-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text"
+               name="q"
+               id="savedSearchInput"
+               value="{{ search_query or '' }}"
+               placeholder="Search saved notices..."
+               aria-label="Search saved notices"
+               class="saved-search-input">
+        {% if search_query %}
+            <a href="{{ url_for('main.student_saved_page', sort_by=sort_by) }}" class="saved-search-clear" title="Clear search" aria-label="Clear search">&times;</a>
+        {% endif %}
+    </div>
+
+    <div class="sort-select-wrap">
+        <span class="sort-select-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6"/>
+                <line x1="6" y1="12" x2="18" y2="12"/>
+                <line x1="10" y1="18" x2="14" y2="18"/>
+            </svg>
+        </span>
+        <select name="sort_by" id="savedSortSelect" class="sort-select-control" aria-label="Sort saved notices">
+            <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest First</option>
+            <option value="oldest" {% if sort_by == 'oldest' %}selected{% endif %}>Oldest First</option>
+            <option value="deadline" {% if sort_by == 'deadline' %}selected{% endif %}>Nearest Deadline</option>
+            <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A–Z)</option>
+        </select>
+    </div>
+</form>
+
+<!-- Inline Error Feedback Container -->
+<div id="savedActionError" class="alert alert-danger" style="display: none;" role="alert">
+    <span class="alert-icon">⚠️</span>
+    <span class="alert-message" id="savedActionErrorMsg">Unable to update saved notice.</span>
+    <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'" aria-label="Close error">&times;</button>
+</div>
+
+<!-- Saved Notices List -->
+<div id="savedNoticesContainer">
+    {% if saved_notices %}
+        <div class="notice-card-list" id="savedNoticesList">
+            {% for n in saved_notices %}
+                {% set cat_name = n.category.category_name if n.category else 'General' %}
+                {% set cat_lower = cat_name.lower() %}
+                {% if 'exam' in cat_lower %}
+                    {% set icon_bg = '#FEE2E2' %}
+                    {% set icon_fg = '#DC2626' %}
+                    {% set pill_cls = 'pastel-badge-exam' %}
+                {% elif 'workshop' in cat_lower %}
+                    {% set icon_bg = '#F3E8FF' %}
+                    {% set icon_fg = '#7C3AED' %}
+                    {% set pill_cls = 'pastel-badge-workshop' %}
+                {% elif 'hack' in cat_lower %}
+                    {% set icon_bg = '#DCFCE7' %}
+                    {% set icon_fg = '#16A34A' %}
+                    {% set pill_cls = 'pastel-badge-hack' %}
+                {% elif 'intern' in cat_lower %}
+                    {% set icon_bg = '#E6F8F0' %}
+                    {% set icon_fg = '#059669' %}
+                    {% set pill_cls = 'pastel-badge-intern' %}
+                {% elif 'place' in cat_lower %}
+                    {% set icon_bg = '#DBEAFE' %}
+                    {% set icon_fg = '#2563EB' %}
+                    {% set pill_cls = 'pastel-badge-place' %}
+                {% elif 'event' in cat_lower %}
+                    {% set icon_bg = '#FFF3E6' %}
+                    {% set icon_fg = '#EA580C' %}
+                    {% set pill_cls = 'pastel-badge-event' %}
+                {% else %}
+                    {% set icon_bg = '#F1F5F9' %}
+                    {% set icon_fg = '#475569' %}
+                    {% set pill_cls = 'pastel-badge-general' %}
+                {% endif %}
+
+                {% set summary_text = n.description or (n.extracted_text[:120] ~ '...' if n.extracted_text and n.extracted_text|length > 120 else n.extracted_text) %}
+                {% set display_date = n.event_date or n.deadline or n.created_at %}
+
+                <article class="notice-row-card" id="saved-notice-{{ n.id }}" data-notice-id="{{ n.id }}">
+                    <!-- Circular Pastel Category Icon -->
+                    <div class="notice-row-icon" style="background-color: {{ icon_bg }}; color: {{ icon_fg }};" aria-hidden="true">
+                        {% if 'exam' in cat_lower %}
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3zm-7 9.18V16c0 2.21 3.13 4 7 4s7-1.79 7-4v-3.82l-7 3.82-7-3.82z"/>
+                            </svg>
+                        {% elif 'workshop' in cat_lower %}
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19.14 12.94a7.49 7.49 0 0 0 .05-.94 7.49 7.49 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.14 7.14 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.49 7.49 0 0 0-.05.94c0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+                            </svg>
+                        {% elif 'hack' in cat_lower %}
+                            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>
+                            </svg>
+                        {% elif 'place' in cat_lower or 'intern' in cat_lower %}
+                            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/>
+                            </svg>
+                        {% elif 'event' in cat_lower %}
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                                <line x1="16" y1="2" x2="16" y2="6"/>
+                                <line x1="8" y1="2" x2="8" y2="6"/>
+                                <line x1="3" y1="10" x2="21" y2="10"/>
+                            </svg>
+                        {% else %}
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                            </svg>
+                        {% endif %}
+                    </div>
+
+                    <!-- Notice Content -->
+                    <div class="notice-row-body">
+                        <a href="{{ url_for('main.notice_details', notice_id=n.id) }}" class="notice-row-heading">
+                            {{ n.title }}
+                        </a>
+                        {% if summary_text %}
+                            <p class="notice-row-desc">{{ summary_text }}</p>
+                        {% endif %}
+                        <div class="notice-row-meta">
+                            {% if display_date %}
+                                <span class="notice-row-date">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                                        <line x1="16" y1="2" x2="16" y2="6"/>
+                                        <line x1="8" y1="2" x2="8" y2="6"/>
+                                        <line x1="3" y1="10" x2="21" y2="10"/>
+                                    </svg>
+                                    <span>{{ display_date.strftime('%b %d, %Y') }}</span>
+                                </span>
+                            {% endif %}
+                            <span class="notice-pill-badge {{ pill_cls }}">{{ cat_name }}</span>
+                        </div>
+                    </div>
+
+                    <!-- Right Actions: Saved Toggle + Details Chevron -->
+                    <div class="notice-row-actions">
+                        <button type="button"
+                                class="btn-saved-pill saved"
+                                data-notice-id="{{ n.id }}"
+                                onclick="removeBookmark({{ n.id }}, this)"
+                                title="Remove from Saved Notices"
+                                aria-label="Remove {{ n.title }} from saved notices">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+                            </svg>
+                            <span>Saved</span>
+                        </button>
+
+                        <a href="{{ url_for('main.notice_details', notice_id=n.id) }}"
+                           class="btn-chevron-circle"
+                           title="View Notice Details"
+                           aria-label="View details for {{ n.title }}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6"/>
+                            </svg>
+                        </a>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+
+        <!-- Pagination matching Reference Image 1 -->
+        <nav class="pagination-bar" aria-label="Saved notices pagination">
+            {% if page > 1 %}
+                <a href="{{ url_for('main.student_saved_page', q=search_query, sort_by=sort_by, page=page - 1) }}" class="page-btn" aria-label="Previous page">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"/>
+                    </svg>
+                </a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Previous page">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"/>
+                    </svg>
+                </button>
+            {% endif %}
+
+            {% for p in range(1, total_pages + 1) %}
+                <a href="{{ url_for('main.student_saved_page', q=search_query, sort_by=sort_by, page=p) }}"
+                   class="page-btn {% if p == page %}active{% endif %}"
+                   {% if p == page %}aria-current="page"{% endif %}>
+                    {{ p }}
+                </a>
+            {% endfor %}
+
+            {% if page < total_pages %}
+                <a href="{{ url_for('main.student_saved_page', q=search_query, sort_by=sort_by, page=page + 1) }}" class="page-btn" aria-label="Next page">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                </a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Next page">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                </button>
+            {% endif %}
+        </nav>
+    {% elif total_saved_count and total_saved_count > 0 %}
+        <!-- Search Returned No Matches -->
+        <div class="empty-state-card">
+            <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🔍</div>
+            <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--navy-deep); margin-bottom: 0.35rem;">No Matching Saved Notices</h3>
+            <p style="font-size: 0.9rem; max-width: 460px; margin: 0 auto 1.35rem;">
+                No saved notices matched "{{ search_query }}". Try another keyword or reset your search.
+            </p>
+            <a href="{{ url_for('main.student_saved_page', sort_by=sort_by) }}" class="btn btn-brand">
+                Clear Search
+            </a>
+        </div>
+    {% else %}
+        <!-- Empty State (Zero Saved Notices) -->
+        <div class="empty-state-card">
+            <div style="font-size: 2.65rem; margin-bottom: 0.5rem;">🔖</div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; color: var(--navy-deep); margin-bottom: 0.35rem;">No Saved Notices Yet</h3>
+            <p style="font-size: 0.9rem; max-width: 460px; margin: 0 auto 1.45rem;">
+                Bookmark important circulars from your dashboard or All Notices feed to access them quickly here.
+            </p>
+            <a href="{{ url_for('main.student_notices_page') }}" class="btn btn-brand">
+                Browse All Notices
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+    (function () {
+        const form = document.getElementById("savedSearchForm");
+        const searchInput = document.getElementById("savedSearchInput");
+        const sortSelect = document.getElementById("savedSortSelect");
+        const listEl = document.getElementById("savedNoticesList");
+
+        function submitWithLoading() {
+            if (!form) return;
+            if (listEl) listEl.classList.add("is-loading");
+            form.submit();
+        }
+
+        if (sortSelect) {
+            sortSelect.addEventListener("change", submitWithLoading);
+        }
+
+        if (form) {
+            form.addEventListener("submit", () => {
+                if (listEl) listEl.classList.add("is-loading");
+            });
+        }
+
+        // Debounced live search so typing filters real saved records across pages
+        if (searchInput && form) {
+            let debounceTimer = null;
+            let lastSubmitted = searchInput.value;
+            searchInput.addEventListener("input", () => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    if (searchInput.value !== lastSubmitted) {
+                        lastSubmitted = searchInput.value;
+                        submitWithLoading();
+                    }
+                }, 450);
+            });
+        }
+    })();
+
+    async function removeBookmark(noticeId, btnEl) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const errorBanner = document.getElementById("savedActionError");
+        const errorMsg = document.getElementById("savedActionErrorMsg");
+        const labelSpan = btnEl ? btnEl.querySelector("span") : null;
+        const originalText = labelSpan ? labelSpan.textContent : "Saved";
+
+        if (errorBanner) errorBanner.style.display = "none";
+        if (btnEl) {
+            btnEl.disabled = true;
+            if (labelSpan) labelSpan.textContent = "Removing...";
+        }
+
+        try {
+            const res = await fetch(`/api/notices/${noticeId}/toggle-save`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                }
+            });
+
+            if (!res.ok) {
+                throw new Error(`Request failed (${res.status})`);
+            }
+
+            const data = await res.json();
+            if (!data.success) {
+                throw new Error(data.error || "Unable to update bookmark.");
+            }
+
+            if (!data.saved) {
+                const card = document.getElementById(`saved-notice-${noticeId}`);
+                if (card) {
+                    card.style.transition = "opacity 0.2s ease, transform 0.2s ease";
+                    card.style.opacity = "0";
+                    card.style.transform = "translateY(-4px)";
+                    setTimeout(() => {
+                        card.remove();
+                        if (typeof showToast === "function") {
+                            showToast("Notice removed from your saved notices.", "info");
+                        }
+                        const remaining = document.querySelectorAll("#savedNoticesList .notice-row-card").length;
+                        if (remaining === 0) {
+                            window.location.reload();
+                        }
+                    }, 210);
+                }
+            }
+        } catch (err) {
+            if (btnEl) {
+                btnEl.disabled = false;
+                if (labelSpan) labelSpan.textContent = originalText;
+            }
+            if (errorBanner && errorMsg) {
+                errorMsg.textContent = "Could not remove saved notice. Please try again.";
+                errorBanner.style.display = "flex";
+            }
+            if (typeof showToast === "function") {
+                showToast("Failed to remove saved notice.", "error");
+            }
+        }
+    }
+</script>
+{% endblock %}
+

@@ -33,3 +33,4 @@ services:
         value: root
       - key: DB_PASSWORD
         value: ""
+

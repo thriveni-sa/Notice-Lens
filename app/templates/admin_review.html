@@ -16,7 +16,13 @@
         <div style="display: flex; align-items: flex-start; gap: 1rem;">
             <span style="font-size: 2rem;">🔍</span>
             <div>
-                <span class="badge badge-warning" style="margin-bottom: 0.35rem;">Status: Draft Under Review</span>
+                {% if notice.status == 'published' %}
+                    <span class="badge badge-success" style="margin-bottom: 0.35rem;">Status: Published Live</span>
+                {% elif notice.status == 'archived' %}
+                    <span class="badge badge-neutral" style="margin-bottom: 0.35rem;">Status: Archived</span>
+                {% else %}
+                    <span class="badge badge-warning" style="margin-bottom: 0.35rem;">Status: Draft Under Review</span>
+                {% endif %}
                 <h1 style="font-size: 1.65rem; font-weight: 800; color: var(--navy-900); margin-bottom: 0.35rem;">
                     Review Extracted Document Intelligence
                 </h1>

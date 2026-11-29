@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140" width="100%" height="auto" fill="none">
+  <!-- Sky / Background Soft Aura -->
+  <ellipse cx="120" cy="130" rx="110" ry="40" fill="#f0f7ff" opacity="0.8"/>
+  
+  <!-- Left Trees & Bushes -->
+  <circle cx="15" cy="100" r="16" fill="#4ade80" opacity="0.9"/>
+  <circle cx="30" cy="108" r="14" fill="#22c55e"/>
+  <circle cx="42" cy="115" r="10" fill="#16a34a"/>
+  <rect x="20" y="112" width="5" height="18" fill="#a16207" rx="2"/>
+  
+  <!-- Right Trees & Bushes -->
+  <circle cx="225" cy="100" r="16" fill="#4ade80" opacity="0.9"/>
+  <circle cx="210" cy="108" r="14" fill="#22c55e"/>
+  <circle cx="198" cy="115" r="10" fill="#16a34a"/>
+  <rect x="215" y="112" width="5" height="18" fill="#a16207" rx="2"/>
+
+  <!-- Building Shadow -->
+  <rect x="40" y="128" width="160" height="4" fill="#cbd5e1" rx="2"/>
+
+  <!-- Main Building Wings -->
+  <!-- Left Wing -->
+  <rect x="50" y="70" width="45" height="58" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
+  <line x1="50" y1="88" x2="95" y2="88" stroke="#dbeafe" stroke-width="2"/>
+  <rect x="56" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="68" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="80" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="56" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <rect x="68" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <rect x="80" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <!-- Left Wing Roof -->
+  <polygon points="46,70 98,70 94,62 50,62" fill="#60a5fa" stroke="#3b82f6" stroke-width="1.5"/>
+
+  <!-- Right Wing -->
+  <rect x="145" y="70" width="45" height="58" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
+  <line x1="145" y1="88" x2="190" y2="88" stroke="#dbeafe" stroke-width="2"/>
+  <rect x="152" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="164" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="176" y="76" width="8" height="9" fill="#bfdbfe" rx="1"/>
+  <rect x="152" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <rect x="164" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <rect x="176" y="95" width="8" height="11" fill="#bfdbfe" rx="1"/>
+  <!-- Right Wing Roof -->
+  <polygon points="142,70 194,70 190,62 146,62" fill="#60a5fa" stroke="#3b82f6" stroke-width="1.5"/>
+
+  <!-- Central Building Core -->
+  <rect x="90" y="55" width="60" height="73" fill="#ffffff" stroke="#60a5fa" stroke-width="2"/>
+  
+  <!-- Central Columns / Portico -->
+  <rect x="98" y="75" width="5" height="53" fill="#dbeafe"/>
+  <rect x="110" y="75" width="5" height="53" fill="#dbeafe"/>
+  <rect x="125" y="75" width="5" height="53" fill="#dbeafe"/>
+  <rect x="137" y="75" width="5" height="53" fill="#dbeafe"/>
+  
+  <!-- Main Entrance Door -->
+  <path d="M114 128 L114 105 Q120 100 126 105 L126 128 Z" fill="#1e40af"/>
+
+  <!-- Central Windows -->
+  <rect x="103" y="60" width="8" height="10" fill="#93c5fd" rx="1"/>
+  <rect x="116" y="60" width="8" height="10" fill="#93c5fd" rx="1"/>
+  <rect x="129" y="60" width="8" height="10" fill="#93c5fd" rx="1"/>
+
+  <!-- Triangular Pediment -->
+  <polygon points="86,55 154,55 120,32" fill="#ffffff" stroke="#3b82f6" stroke-width="2"/>
+  <circle cx="120" cy="45" r="4" fill="#3b82f6"/>
+
+  <!-- Clock Tower / Cupola -->
+  <rect x="112" y="16" width="16" height="16" fill="#ffffff" stroke="#3b82f6" stroke-width="2"/>
+  <circle cx="120" cy="24" r="5" fill="#e0f2fe" stroke="#3b82f6" stroke-width="1.5"/>
+  <line x1="120" y1="24" x2="120" y2="21" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="120" y1="24" x2="123" y2="24" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Dome / Spire -->
+  <path d="M112 16 Q120 6 128 16 Z" fill="#2563eb"/>
+  <line x1="120" y1="6" x2="120" y2="1" stroke="#2563eb" stroke-width="1.5"/>
+  <polygon points="120,1 126,3 120,5" fill="#f59e0b"/>
+
+  <!-- Base Steps -->
+  <rect x="42" y="128" width="156" height="3" fill="#e2e8f0"/>
+  <rect x="38" y="131" width="164" height="3" fill="#cbd5e1"/>
+</svg>
+

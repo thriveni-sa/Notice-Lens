@@ -1,0 +1,68 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Upload Notice & OCR Processing – Admin Command Center{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-card" style="max-width: 800px; margin: 0 auto;">
+    <div style="margin-bottom: 1.5rem;">
+        <h1 style="font-size: 1.5rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">Upload New College Notice</h1>
+        <p style="font-size: 0.88rem; color: #64748B;">Upload PDF or scanned image circulars. NoticeLens OCR will extract candidate text, dates, and categories.</p>
+    </div>
+
+    <form action="{{ url_for('main.create_notice_action') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('main.admin_upload_page') }}">
+
+        <!-- File Upload Zone -->
+        <div class="upload-dashed-box" style="margin-bottom: 1.5rem;" onclick="document.getElementById('uploadFileEl').click()">
+            <div class="cloud-upload-icon">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+                    <path d="M12 12v9"/>
+                    <path d="m16 16-4-4-4 4"/>
+                </svg>
+            </div>
+            <div class="upload-drag-title">Select or Drop Document File</div>
+            <div id="fileSelectedFeedback" style="font-size: 0.85rem; font-weight: 600; color: #2563EB;">No file chosen yet</div>
+            <input type="file" id="uploadFileEl" name="notice_file" accept=".pdf,.png,.jpg,.jpeg" required style="display: none;"
+                   onchange="document.getElementById('fileSelectedFeedback').textContent = this.files[0] ? this.files[0].name : 'No file chosen'">
+            <div class="upload-specs">Supported: PDF, JPG, PNG, JPEG | Max size: {{ max_upload_mb }}MB</div>
+        </div>
+
+        <div style="margin-bottom: 1.25rem;">
+            <label for="noticeTitle" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.4rem;">
+                Notice Title (Optional – Auto-inferred if omitted)
+            </label>
+            <input type="text" id="noticeTitle" name="title" class="form-control" placeholder="e.g. End Semester Exam Timetable Nov 2026"
+                   style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+            <div>
+                <label for="categorySelect" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.4rem;">
+                    Category (Auto-categorized if empty)
+                </label>
+                <select id="categorySelect" name="category_id" style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; background: white; box-sizing: border-box;">
+                    <option value="">Auto-Detect via NLP Classifier</option>
+                    {% for c in categories %}
+                        <option value="{{ c.id }}">{{ c.category_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label for="deptInput" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.4rem;">
+                    Target Department
+                </label>
+                <input type="text" id="deptInput" name="department" placeholder="e.g. Computer Science or All"
+                       style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
+            </div>
+        </div>
+
+        <button type="submit" class="btn" style="background: #2563EB; color: white; border: none; padding: 0.75rem 1.75rem; border-radius: 8px; font-weight: 600; font-size: 0.95rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;">
+            <span>⚡ Start Ingestion & OCR Processing</span>
+        </button>
+    </form>
+</div>
+{% endblock %}
+

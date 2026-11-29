@@ -1,0 +1,176 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}All Notices – Admin Command Center{% endblock %}
+
+{% block header_search %}{% endblock %}
+
+{% block dashboard_content %}
+<!-- Frameless Header Banner matching All Notices reference screenshot -->
+<div class="admin-page-hero">
+    <div>
+        <h1 class="admin-page-title">All Notices</h1>
+        <p class="admin-page-subtitle">View and manage all college notices in one place.</p>
+    </div>
+    <div class="banner-right">
+        <div class="banner-slogan">
+            Manage Notices.<br>Inform Students.
+        </div>
+        <img src="{{ url_for('static', filename='images/megaphone.svg') }}" alt="Megaphone" class="banner-megaphone-img">
+    </div>
+</div>
+
+<!-- Main Unified Card -->
+<div class="dash-card">
+    <form action="{{ url_for('main.admin_all_notices_page') }}" method="GET" id="adminAllNoticesForm" class="admin-filter-toolbar">
+        <div class="search-input-box" style="flex: 1; min-width: 220px; border-radius: 12px; padding: 0.5rem 0.9rem; position: relative;">
+            <svg class="search-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" name="q" id="adminAllSearchInput" value="{{ search_query }}" placeholder="Search notices..." class="dash-search-input" aria-label="Search notices">
+            {% if search_query %}
+                <a href="{{ url_for('main.admin_all_notices_page', category=selected_category, status=status_filter, date_range=date_range) }}"
+                   title="Clear search" aria-label="Clear search"
+                   style="color: #94A3B8; font-size: 1.15rem; font-weight: 700; text-decoration: none; padding-left: 0.4rem;">&times;</a>
+            {% endif %}
+        </div>
+
+        <select name="category" id="adminAllCatSelect" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by category">
+            <option value="">All Categories</option>
+            {% for c in categories %}
+                <option value="{{ c.category_name }}" {% if effective_category and effective_category.lower() == c.category_name.lower() %}selected{% endif %}>
+                    {{ c.category_name }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <select name="status" id="adminAllStatusSelect" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by status">
+            <option value="">All Status</option>
+            <option value="published" {% if status_filter == 'published' %}selected{% endif %}>Published</option>
+            <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+            <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option>
+        </select>
+
+        <select name="date_range" id="adminAllDateSelect" onchange="this.form.submit()" class="admin-filter-select" aria-label="Filter by date range">
+            <option value="" {% if not date_range %}selected{% endif %}>Date Range</option>
+            <option value="today" {% if date_range == 'today' %}selected{% endif %}>Today</option>
+            <option value="7d" {% if date_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+            <option value="30d" {% if date_range == '30d' %}selected{% endif %}>Last 30 Days</option>
+            <option value="6m" {% if date_range == '6m' %}selected{% endif %}>Last 6 Months</option>
+        </select>
+
+        {% if search_query or status_filter or selected_category or date_range %}
+            <a href="{{ url_for('main.admin_all_notices_page') }}" style="font-size: 0.84rem; font-weight: 600; color: #2563EB; text-decoration: none;">Reset</a>
+        {% endif %}
+    </form>
+
+    <div class="table-responsive">
+        <table class="recent-uploads-table admin-table-soft">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Published On</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if notices %}
+                    {% for n in notices %}
+                        {% set cat_name = n.category.category_name if n.category else 'General' %}
+                        {% set cat_low = cat_name.lower() %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('main.review_notice', notice_id=n.id) if n.status == 'draft' else url_for('main.notice_details', notice_id=n.id) }}" class="notice-row-title">
+                                    {% if n.file_type == 'pdf' %}
+                                        <span class="doc-badge-icon" style="background-color: #FEE2E2; color: #DC2626;">PDF</span>
+                                    {% elif n.file_type in ['png', 'jpg', 'jpeg'] %}
+                                        <span class="doc-badge-icon" style="background-color: #DBEAFE; color: #2563EB;">IMG</span>
+                                    {% else %}
+                                        <span class="doc-badge-icon" style="background-color: #E0E7FF; color: #4338CA;">DOC</span>
+                                    {% endif %}
+                                    <span>{{ n.title }}</span>
+                                </a>
+                            </td>
+                            <td>
+                                <span class="notice-pill-badge" style="
+                                    {% if 'exam' in cat_low %}background: #E6F0FF; color: #2563EB;
+                                    {% elif 'event' in cat_low %}background: #FFF3E6; color: #EA580C;
+                                    {% elif 'place' in cat_low %}background: #ECEBFF; color: #4F46E5;
+                                    {% elif 'workshop' in cat_low %}background: #E6F8F0; color: #059669;
+                                    {% elif 'intern' in cat_low %}background: #DCFCE7; color: #15803D;
+                                    {% elif 'hack' in cat_low %}background: #FEF3C7; color: #B45309;
+                                    {% elif 'scholar' in cat_low %}background: #F3E8FF; color: #7C3AED;
+                                    {% else %}background: #F1F5F9; color: #475569;{% endif %}">
+                                    {{ cat_name }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if n.status == 'published' %}
+                                    <span class="notice-pill-badge" style="background: #DCFCE7; color: #16A34A;">• Published</span>
+                                {% elif n.status == 'draft' %}
+                                    <span class="notice-pill-badge" style="background: #FEF3C7; color: #B45309;">• Draft</span>
+                                {% else %}
+                                    <span class="notice-pill-badge" style="background: #F1F5F9; color: #64748B;">• Archived</span>
+                                {% endif %}
+                            </td>
+                            <td style="color: #64748B; font-size: 0.84rem; white-space: nowrap;">
+                                {{ n.created_at.strftime('%b %d, %Y') if n.created_at else '—' }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; padding: 2.5rem; color: #64748B;">
+                            No notices matched your search or filter criteria.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #F1F5F9; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="font-size: 0.84rem; color: #64748B;">
+            Showing {{ start_num }}–{{ end_num }} of {{ total_count }} {{ 'notice' if total_count == 1 else 'notices' }}
+        </div>
+        <nav class="pagination-bar" style="margin-top: 0;" aria-label="All notices pagination">
+            {% if page > 1 %}
+                <a href="{{ url_for('main.admin_all_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page - 1) }}" class="page-btn" aria-label="Previous page">&lsaquo;</a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Previous page">&lsaquo;</button>
+            {% endif %}
+            {% for p in range(1, total_pages + 1) %}
+                <a href="{{ url_for('main.admin_all_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=p) }}"
+                   class="page-btn {% if p == page %}active{% endif %}"
+                   {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+                <a href="{{ url_for('main.admin_all_notices_page', q=search_query, category=selected_category, status=status_filter, date_range=date_range, page=page + 1) }}" class="page-btn" aria-label="Next page">&rsaquo;</a>
+            {% else %}
+                <button type="button" class="page-btn" disabled aria-label="Next page">&rsaquo;</button>
+            {% endif %}
+        </nav>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const form = document.getElementById('adminAllNoticesForm');
+        const input = document.getElementById('adminAllSearchInput');
+        if (!form || !input) return;
+
+        let timer = null;
+        let lastVal = input.value;
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                if (input.value !== lastVal) {
+                    lastVal = input.value;
+                    form.submit();
+                }
+            }, 450);
+        });
+    })();
+</script>
+{% endblock %}

@@ -121,3 +121,4 @@ Waitress binds natively to Windows TCP sockets, multi-threads requests, and elim
 - [x] **CSRF Protection**: Synchronizer tokens on every state-changing POST request.
 - [x] **Session Hardening**: HTTP-only, SameSite=Lax session cookies.
 - [x] **Role Authorization**: Route decorators enforce role checks (`ROLE_ADMIN` vs `ROLE_STUDENT`).
+
