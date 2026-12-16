@@ -118,8 +118,9 @@ def generate_reminders_and_alerts(user_id: Optional[int] = None, now: Optional[d
                 venue=notice.venue
             )
 
-        # Disable one-shot reminder after firing to prevent re-triggering
+        # Disable one-shot reminder after firing and record notification timestamp
         rem.is_enabled = False
+        rem.last_notified_at = now
 
     # 2. Proactive alerts for Saved Notices with urgent deadlines (within 48 hours)
     urgent_cutoff = now + timedelta(days=2)

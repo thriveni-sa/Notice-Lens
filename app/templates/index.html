@@ -3,83 +3,120 @@
 {% block title %}NoticeLens – College Notice Intelligence Platform{% endblock %}
 
 {% block content %}
-<div class="landing-container">
-    <div class="landing-hero">
-        <!-- Top Pill Badge -->
-        <div class="landing-pill">
-            <span class="pill-icon">⚡</span>
-            <span>AI & OCR Driven Campus Notice Intelligence</span>
-        </div>
-
-        <!-- Main Heading -->
-        <h1 class="landing-heading">
-            Transform College Circulars into<br>
-            <span class="gradient-text">Actionable Intelligence</span>
-        </h1>
-
-        <!-- Subtitle Description -->
-        <p class="landing-subtitle">
-            Eliminate bulletin board chaos and missed deadlines. NoticeLens ingests, digitizes, 
-            and extracts key dates from campus notices—delivering instant search, personalized feeds, 
-            and proactive deadline alerts.
-        </p>
-
-        <!-- Main Action Buttons -->
-        <div class="landing-actions">
-            {% if current_user and current_user.is_student %}
-                <a href="{{ url_for('main.student_dashboard') }}" class="btn-hero-student">
-                    <span>🎓</span> Enter Student Portal
-                </a>
-            {% else %}
-                <a href="{{ url_for('main.student_login_page') }}" class="btn-hero-student">
-                    <span>🎓</span> Enter Student Portal
-                </a>
-            {% endif %}
-
-            {% if current_user and current_user.is_admin %}
-                <a href="{{ url_for('main.admin_dashboard') }}" class="btn-hero-admin">
-                    <span>🛡️</span> Admin Command Center
-                </a>
-            {% else %}
-                <a href="{{ url_for('main.admin_login_page') }}" class="btn-hero-admin">
-                    <span>🛡️</span> Admin Command Center
-                </a>
-            {% endif %}
-        </div>
-
-        <!-- Categories Preview for Platform Indexing -->
-        <div class="landing-categories-preview" style="display: none;">
-            {% if categories %}
-                {% for c in categories %}
-                    <span>{{ c.category_name }}</span>
-                {% endfor %}
-            {% else %}
-                <span>Examinations</span><span>Workshops</span><span>Internships</span><span>Hackathons</span><span>Events</span><span>Placements</span>
-            {% endif %}
-        </div>
-
-        <!-- Subtle Workflow Intelligence (How NoticeLens Works) -->
-        <div id="how-it-works" style="margin-top: 4.5rem; width: 100%; border-top: 1px solid #E2E8F0; padding-top: 2.5rem; text-align: center;">
-            <span style="font-size: 0.78rem; text-transform: uppercase; font-weight: 700; color: #64748B; letter-spacing: 1px;">Platform Architecture</span>
-            <h2 style="font-size: 1.35rem; font-weight: 700; color: #101D5A; margin: 0.4rem 0 1.5rem;">How NoticeLens Works</h2>
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; max-width: 860px; margin: 0 auto; text-align: left;">
-                <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.15rem;">
-                    <div style="font-size: 1.3rem; margin-bottom: 0.35rem;">📄</div>
-                    <div style="font-size: 0.92rem; font-weight: 700; color: #101D5A;">1. Document Ingestion</div>
-                    <div style="font-size: 0.8rem; color: #64748B; margin-top: 0.2rem;">Admins upload scanned circulars or PDFs. Tesseract OCR extracts text automatically.</div>
-                </div>
-                <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.15rem;">
-                    <div style="font-size: 1.3rem; margin-bottom: 0.35rem;">⚡</div>
-                    <div style="font-size: 0.92rem; font-weight: 700; color: #101D5A;">2. Intelligence Extraction</div>
-                    <div style="font-size: 0.8rem; color: #64748B; margin-top: 0.2rem;">Rule-based classifiers categorize notices and parse dates and deadlines.</div>
-                </div>
-                <div style="background: #F8FAFC; border: 1px solid #DCE6FF; border-radius: 12px; padding: 1.15rem;">
-                    <div style="font-size: 1.3rem; margin-bottom: 0.35rem;">🎯</div>
-                    <div style="font-size: 0.92rem; font-weight: 700; color: #101D5A;">3. Proactive Delivery</div>
-                    <div style="font-size: 0.8rem; color: #64748B; margin-top: 0.2rem;">Students get personalized streams, live countdowns, calendar sync, and alerts.</div>
-                </div>
-            </div>
-        </div>
+<div class="nl-landing-main">
+    <!-- Top Pill Badge -->
+    <div class="nl-hero-badge">
+        <span class="nl-hero-badge-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+        </span>
+        <span>AI &amp; OCR Driven Campus Notice Intelligence</span>
     </div>
+
+    <!-- Main Heading -->
+    <h1 class="nl-hero-title">
+        Transform College Circulars into<br>
+        <span class="nl-gradient-text">Actionable Intelligence</span>
+    </h1>
+
+    <!-- Subtitle Description -->
+    <p class="nl-hero-desc">
+        Eliminate bulletin board chaos and missed deadlines. NoticeLens ingests, digitizes,
+        and extracts key dates from campus notices—delivering instant search, personalized feeds,
+        and proactive deadline alerts.
+    </p>
+
+    <!-- Main Action Buttons -->
+    <div class="nl-hero-actions">
+        {% if current_user and current_user.is_student %}
+            <a href="{{ url_for('main.student_dashboard') }}" class="nl-btn-hero-primary">
+        {% else %}
+            <a href="{{ url_for('main.student_login_page') }}" class="nl-btn-hero-primary">
+        {% endif %}
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                    <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                </svg>
+                <span>Enter Student Portal</span>
+            </a>
+
+        {% if current_user and current_user.is_admin %}
+            <a href="{{ url_for('main.admin_dashboard') }}" class="nl-btn-hero-secondary">
+        {% else %}
+            <a href="{{ url_for('main.admin_login_page') }}" class="nl-btn-hero-secondary">
+        {% endif %}
+                <span class="nl-shield-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    </svg>
+                </span>
+                <span>Admin Command Center</span>
+            </a>
+    </div>
+
+    <!-- Categories Preview for Platform Indexing -->
+    <div class="landing-categories-preview" style="display: none;">
+        {% if categories %}
+            {% for c in categories %}
+                <span>{{ c.category_name }}</span>
+            {% endfor %}
+        {% else %}
+            <span>Examinations</span><span>Workshops</span><span>Internships</span><span>Hackathons</span><span>Events</span><span>Placements</span>
+        {% endif %}
+    </div>
+
+    <!-- Platform Architecture Section -->
+    <section id="how-it-works" class="nl-arch-section" aria-labelledby="arch-heading">
+        <div class="nl-arch-kicker">Platform Architecture</div>
+        <h2 id="arch-heading" class="nl-arch-title">How NoticeLens Works</h2>
+
+        <div class="nl-arch-grid">
+            <!-- Card 1: Document Ingestion -->
+            <article class="nl-arch-card">
+                <div class="nl-arch-icon nl-arch-icon-doc" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                        <line x1="10" y1="9" x2="8" y2="9"/>
+                    </svg>
+                </div>
+                <h3 class="nl-arch-card-title">1. Document Ingestion</h3>
+                <p class="nl-arch-card-desc">
+                    Admins upload scanned circulars or PDFs. NoticeLens OCR extracts text automatically.
+                </p>
+            </article>
+
+            <!-- Card 2: Intelligence Extraction -->
+            <article class="nl-arch-card">
+                <div class="nl-arch-icon nl-arch-icon-zap" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                    </svg>
+                </div>
+                <h3 class="nl-arch-card-title">2. Intelligence Extraction</h3>
+                <p class="nl-arch-card-desc">
+                    Rule-based classifiers categorize notices and parse dates and deadlines.
+                </p>
+            </article>
+
+            <!-- Card 3: Proactive Delivery -->
+            <article class="nl-arch-card">
+                <div class="nl-arch-icon nl-arch-icon-target" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/>
+                        <circle cx="12" cy="12" r="6"/>
+                        <circle cx="12" cy="12" r="2"/>
+                    </svg>
+                </div>
+                <h3 class="nl-arch-card-title">3. Proactive Delivery</h3>
+                <p class="nl-arch-card-desc">
+                    Students get personalized streams, live countdowns, calendar sync, and alerts.
+                </p>
+            </article>
+        </div>
+    </section>
 </div>
 {% endblock %}

@@ -3,97 +3,212 @@
 {% block title %}Student Registration – NoticeLens Platform{% endblock %}
 
 {% block content %}
-<div class="container-narrow" style="max-width: 520px; margin: 2rem auto;">
-    <div class="form-card" style="background: #FFFFFF; border: 1px solid #DCE6FF; border-radius: 16px; padding: 2.25rem; box-shadow: 0 4px 16px rgba(16, 29, 90, 0.05);">
-        <div class="form-header" style="text-align: center; margin-bottom: 1.5rem;">
-            <div style="width: 50px; height: 50px; margin: 0 auto 0.75rem; display: flex; align-items: center; justify-content: center; background: #EEF2FF; border-radius: 12px; border: 1px solid #C7D2FE;">
-                <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="NoticeLens" width="30" height="30">
-            </div>
-            <h1 style="font-size: 1.6rem; font-weight: 800; color: #101D5A; margin-bottom: 0.25rem;">Create Student Account</h1>
-            <p style="color: #64748B; font-size: 0.88rem;">SJC Institute of Technology • Department of Computer Science & Eng</p>
+<div class="nl-register-bg-decor" aria-hidden="true">
+    <div class="nl-decor-ring-left"></div>
+    <div class="nl-decor-ring-right"></div>
+</div>
+
+<div class="nl-register-stage">
+    <div class="nl-register-card">
+        <div class="nl-reg-illustration" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="112" height="76" viewBox="0 0 112 76" fill="none">
+                <path d="M27 56C17.6 56 10 49.4 10 41C10 33.4 16.2 27.1 24.4 26.2C27.5 15.8 37.8 8 50 8C64.4 8 76.2 18.7 77.6 32.3C84.8 33.7 90 39.7 90 47C90 52.1 85.8 56 80.5 56H27Z" fill="#ECE9FE"/>
+                <circle cx="52" cy="36" r="24" fill="#DDD7FE" fill-opacity="0.72"/>
+                <path d="M52 21L35 28.5L52 36L69 28.5L52 21Z" fill="#4930F5"/>
+                <path d="M41 31.5V40C41 43.2 46 46 52 46C58 46 63 43.2 63 40V31.5L52 36.4L41 31.5Z" fill="#6D56FA"/>
+                <path d="M67 29.5V39" stroke="#4930F5" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="67" cy="40.5" r="2" fill="#4930F5"/>
+            </svg>
         </div>
 
-        <form action="{{ url_for('main.handle_register') }}" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            
-            <div class="form-group" style="margin-bottom: 1rem;">
-                <label for="fullName" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Full Legal Name</label>
-                <input type="text" id="fullName" name="full_name" class="form-control" placeholder="e.g. Sharanya Gowda" required autofocus
-                       style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
+        {% if submitted %}
+            <h1 class="nl-reg-title">Registration Submitted</h1>
+            <p class="nl-reg-subtitle" style="margin-bottom: 1.25rem;">
+                Your registration for <strong>{{ allowed_college or 'SJC Institute of Technology' }}</strong> has been received.
+            </p>
+
+            <div id="registrationConfirmationBox" style="background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; padding: 1.1rem 1.15rem; text-align: left; font-size: 0.88rem; color: #065F46; line-height: 1.55; margin-bottom: 1.35rem;">
+                <strong style="display: block; margin-bottom: 0.35rem; font-size: 0.94rem;">Pending Administrator Approval</strong>
+                <span>
+                    Your student account is saved with <strong>Pending Approval</strong> status. Once the SJC Institute of Technology administrator reviews and approves your account, you can log in to access the Student Dashboard.
+                </span>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1rem;">
-                <div class="form-group">
-                    <label for="regEmail" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">College Email</label>
-                    <input type="email" id="regEmail" name="email" class="form-control" placeholder="sharanya@sjcit.ac.in" required
-                           style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
-                </div>
+            <a href="{{ url_for('main.student_login_page') }}" class="nl-btn-register-submit" style="text-decoration: none;">
+                <span>Go to Student Portal Login</span>
+            </a>
 
-                <div class="form-group">
-                    <label for="studentId" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Student USN / ID</label>
-                    <input type="text" id="studentId" name="student_id" class="form-control" placeholder="e.g. 1SJ22CS001"
-                           style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
-                </div>
+            <div style="margin-top: 0.9rem; text-align: center;">
+                <a href="{{ url_for('main.index') }}" style="font-size: 0.86rem; font-weight: 600; color: #4930F5; text-decoration: none;">
+                    Back to NoticeLens Home
+                </a>
             </div>
+        {% else %}
+            <h1 class="nl-reg-title">Create Student Account</h1>
+            <p class="nl-reg-subtitle">
+                Register for {{ allowed_college or 'SJC Institute of Technology' }} notice alerts &amp; circular intelligence.
+            </p>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1rem;">
-                <div class="form-group">
-                    <label for="regPassword" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Password</label>
-                    <input type="password" id="regPassword" name="password" class="form-control" placeholder="Min. 6 chars" minlength="6" required
-                           style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
+            <form action="{{ url_for('main.handle_register') }}" method="POST" class="nl-reg-form" id="studentRegisterForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="nl-input-group">
+                    <label for="fullName" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        Full Name <span style="color: #EF4444;">*</span>
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                                <circle cx="12" cy="7" r="4"/>
+                            </svg>
+                        </span>
+                        <input type="text" id="fullName" name="full_name" class="nl-input"
+                               value="{{ form_data.full_name if form_data else '' }}"
+                               placeholder="Enter your full name" minlength="2" maxlength="120" required autofocus>
+                    </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="confirmPassword" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Confirm Password</label>
-                    <input type="password" id="confirmPassword" name="confirm_password" class="form-control" placeholder="Re-enter password" minlength="6"
-                           style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
-                </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1rem;">
-                <div class="form-group">
-                    <label for="departmentSelect" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Department</label>
-                    <select id="departmentSelect" name="department" class="form-control" required
-                            style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box; background: white;">
-                        <option value="" disabled selected>Select Department</option>
-                        <option value="Computer Science">Computer Science</option>
-                        <option value="Information Science">Information Science</option>
-                        <option value="Electronics & Communication">Electronics & Comm</option>
-                        <option value="Mechanical Engineering">Mechanical Eng</option>
-                        <option value="Civil Engineering">Civil Eng</option>
-                        <option value="Aeronautical Engineering">Aeronautical Eng</option>
-                    </select>
+                <div class="nl-input-group">
+                    <label for="regEmail" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        Email Address <span style="color: #EF4444;">*</span>
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                                <polyline points="22,6 12,13 2,6"/>
+                            </svg>
+                        </span>
+                        <input type="email" id="regEmail" name="email" class="nl-input"
+                               value="{{ form_data.email if form_data else '' }}"
+                               placeholder="name@sjcit.ac.in" maxlength="150" required>
+                    </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="yearSelect" class="form-label" style="display: block; font-size: 0.85rem; font-weight: 600; color: #1E293B; margin-bottom: 0.35rem;">Academic Year</label>
-                    <select id="yearSelect" name="academic_year" class="form-control" required
-                            style="width: 100%; padding: 0.65rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box; background: white;">
-                        <option value="" disabled selected>Select Year</option>
-                        <option value="1st Year">1st Year (Sem 1-2)</option>
-                        <option value="2nd Year">2nd Year (Sem 3-4)</option>
-                        <option value="3rd Year">3rd Year (Sem 5-6)</option>
-                        <option value="4th Year">4th Year (Sem 7-8)</option>
-                    </select>
+                <div class="nl-input-group">
+                    <label for="regStudentId" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        Register Number / USN <span style="color: #EF4444;">*</span>
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                                <line x1="7" y1="9" x2="17" y2="9"/>
+                                <line x1="7" y1="13" x2="13" y2="13"/>
+                            </svg>
+                        </span>
+                        <input type="text" id="regStudentId" name="student_id" class="nl-input"
+                               value="{{ form_data.student_id if form_data else '' }}"
+                               placeholder="e.g. 1SJ22CS001" maxlength="50" style="text-transform: uppercase;" required>
+                    </div>
                 </div>
-            </div>
 
-            <div class="form-group" style="display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.75rem; margin-bottom: 1.5rem;">
-                <input type="checkbox" id="termsAgree" required style="accent-color: #4338CA; margin-top: 0.25rem; cursor: pointer;">
-                <label for="termsAgree" style="font-size: 0.82rem; color: #475569; line-height: 1.4; cursor: pointer;">
-                    I agree to the college notice policy and consent to receiving academic circular alerts.
-                </label>
-            </div>
+                <div class="nl-input-group">
+                    <label for="regPhone" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        Phone Number <span style="color: #EF4444;">*</span>
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/>
+                            </svg>
+                        </span>
+                        <input type="tel" id="regPhone" name="phone" class="nl-input"
+                               value="{{ form_data.phone if form_data else '' }}"
+                               placeholder="+91 9876543210" maxlength="20" required>
+                    </div>
+                </div>
 
-            <button type="submit" class="btn btn-hero-student" style="width: 100%; justify-content: center; padding: 0.85rem; font-size: 1rem; border-radius: 8px; cursor: pointer;">
-                <span>🎓 Complete Registration</span>
-            </button>
-        </form>
+                <div class="nl-input-group">
+                    <label for="collegeName" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        College Name
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 21h18"/>
+                                <path d="M5 21V7l7-4 7 4v14"/>
+                                <path d="M9 21v-6h6v6"/>
+                            </svg>
+                        </span>
+                        <select id="collegeName" name="college_name" class="nl-input nl-select" required aria-label="College Name">
+                            <option value="{{ allowed_college or 'SJC Institute of Technology' }}" selected>
+                                {{ allowed_college or 'SJC Institute of Technology' }}
+                            </option>
+                        </select>
+                        <span class="nl-select-chevron" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </span>
+                    </div>
+                </div>
 
-        <div style="margin-top: 1.5rem; text-align: center; border-top: 1px solid #E2E8F0; padding-top: 1.15rem; font-size: 0.88rem; color: #64748B;">
-            Already have an active account? 
-            <a href="{{ url_for('main.student_login_page') }}" style="font-weight: 600; color: #4338CA;">Student Sign In</a>
-        </div>
+                <div class="nl-input-group">
+                    <label for="regPassword" style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.35rem;">
+                        Password <span style="color: #EF4444;">*</span>
+                    </label>
+                    <div class="nl-input-wrap">
+                        <span class="nl-input-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                        </span>
+                        <input type="password" id="regPassword" name="password" class="nl-input nl-password-input"
+                               placeholder="Minimum 6 characters" minlength="6" maxlength="128" required autocomplete="new-password">
+                        <button type="button" id="toggleRegPasswordBtn" class="nl-pw-toggle" aria-label="Toggle password visibility" title="Show/Hide Password">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <p style="font-size: 0.77rem; color: #64748B; margin: 0.5rem 0 0.9rem; line-height: 1.4;">
+                    New registrations enter <strong>Pending Approval</strong> status until reviewed and approved by the administrator.
+                </p>
+
+                <button type="submit" class="nl-btn-register-submit">
+                    <span>Register</span>
+                </button>
+            </form>
+
+            <div class="nl-or-divider"><span>or</span></div>
+
+            <a href="{{ url_for('main.google_oauth_placeholder') }}"
+               id="googleAuthBtn"
+               class="nl-btn-google"
+               title="Sign in with your approved Google email">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.26 2.69 1.29 6.61l3.66 2.84C5.82 6.86 8.66 5 12 5z"/>
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.87 3c2.26-2.09 3.55-5.17 3.55-8.82z"/>
+                    <path fill="#FBBC05" d="M4.95 14.55c-.22-.66-.35-1.36-.35-2.05s.13-1.39.35-2.05L1.29 7.61C.47 9.24 0 11.07 0 12.5s.47 3.26 1.29 4.89l3.66-2.84z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.16-4.06 1.16-3.34 0-6.18-1.86-7.05-4.45l-3.66 2.84C3.26 21.31 7.31 24 12 24z"/>
+                </svg>
+                <span>Continue with Google</span>
+            </a>
+
+            <p class="nl-reg-legal">
+                Protected by NoticeLens access policies &bull;
+                <a href="{{ url_for('main.terms_page') }}">Terms of Service</a> &amp;
+                <a href="{{ url_for('main.privacy_page') }}">Privacy Policy</a>.
+            </p>
+        {% endif %}
     </div>
 </div>
+
+<script>
+    (function () {
+        const toggleBtn = document.getElementById('toggleRegPasswordBtn');
+        const pwInput = document.getElementById('regPassword');
+        if (toggleBtn && pwInput) {
+            toggleBtn.addEventListener('click', () => {
+                pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+            });
+        }
+    })();
+</script>
 {% endblock %}

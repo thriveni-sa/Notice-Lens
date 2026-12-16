@@ -25,9 +25,9 @@
 <!-- 3 Statistics Cards -->
 <div class="dash-stats-grid-3">
     <!-- Card 1: Total Notices -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #E6F0FF; color: #2563EB;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="stat-card" title="Total circulars uploaded in NoticeLens">
+        <div class="stat-icon-box" style="background-color: #E6F0FF; color: #2563EB;" title="Total Notices" aria-label="Total Notices icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
                 <polyline points="14 2 14 8 20 8"/>
                 <line x1="16" y1="13" x2="8" y2="13"/>
@@ -42,9 +42,9 @@
     </div>
 
     <!-- Card 2: Upcoming Events -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #FFF3E6; color: #EA580C;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="stat-card" title="Scheduled upcoming campus events">
+        <div class="stat-icon-box" style="background-color: #FFF3E6; color: #EA580C;" title="Upcoming Events" aria-label="Upcoming Events icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
                 <line x1="16" y1="2" x2="16" y2="6"/>
                 <line x1="8" y1="2" x2="8" y2="6"/>
@@ -57,33 +57,44 @@
         </div>
     </div>
 
-    <!-- Card 3: Total Students -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #F3E8FF; color: #7C3AED;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Card 3: Total Students (Clickable -> Student Management) -->
+    <a href="{{ url_for('main.admin_students_page') }}"
+       id="totalStudentsStatCard"
+       class="stat-card stat-card-clickable"
+       title="Click to manage registered SJC Institute of Technology student accounts"
+       style="text-decoration: none; color: inherit; cursor: pointer; position: relative;">
+        <div class="stat-icon-box" style="background-color: #F3E8FF; color: #7C3AED;" title="Total Students" aria-label="Total Students icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
                 <circle cx="9" cy="7" r="4"/>
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
                 <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
             </svg>
         </div>
-        <div class="stat-info">
-            <div class="stat-number">{{ stats.total_students }}</div>
-            <div class="stat-label">Total Students</div>
+        <div class="stat-info" style="flex: 1;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                <div class="stat-number">{{ stats.total_students }}</div>
+                <span style="font-size: 0.72rem; font-weight: 700; color: #7C3AED; background: #F3E8FF; padding: 0.2rem 0.55rem; border-radius: 999px;">Manage &rarr;</span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.1rem;">
+                <div class="stat-label">Total Students</div>
+                <span onclick="event.preventDefault(); window.location.href='{{ url_for('main.admin_students_page', add=1) }}';"
+                      style="font-size: 0.72rem; font-weight: 700; color: #2563EB; text-decoration: underline;">+ Add Student</span>
+            </div>
             <span style="display: none;">Published Live ({{ stats.published_count }})</span>
         </div>
-    </div>
+    </a>
 </div>
 
-<!-- Two-Column Layout -->
+<!-- Two-Column Layout: Left (Upload New Notice + Notice Analytics) | Right (Full-height Recent Uploads) -->
 <div class="dash-grid-admin">
-    <!-- Left Column (55%) -->
+    <!-- Left Column -->
     <div class="dash-col-left">
-        <!-- Upload New Notice Card -->
+        <!-- Top-Left: Upload New Notice Card -->
         <div class="dash-card">
             <div class="dash-card-header" style="margin-bottom: 0.5rem;">
-                <div class="dash-card-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <div class="dash-card-title" title="Upload PDF or image circulars for automatic OCR text & date extraction">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                         <polyline points="17 8 12 3 7 8"/>
                         <line x1="12" y1="3" x2="12" y2="15"/>
@@ -91,7 +102,7 @@
                     <span>Upload New Notice</span>
                 </div>
             </div>
-            <p style="font-size: 0.82rem; color: #64748B; margin-bottom: 1.25rem;">
+            <p style="font-size: 0.82rem; color: #64748B; margin-bottom: 1rem;">
                 Upload PDF or Image file and let NoticeLens extract important information.
             </p>
 
@@ -99,10 +110,12 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="file" name="notice_file" id="noticeFileInput" accept=".pdf,.png,.jpg,.jpeg" style="display: none;">
 
-                <div class="upload-dashed-box" id="adminUploadDropzone" role="button" tabindex="0" aria-label="Upload PDF or image notice document"
+                <div class="upload-dashed-box" id="adminUploadDropzone" role="button" tabindex="0"
+                     title="Click or drag and drop a PDF, PNG, JPG, or JPEG circular"
+                     aria-label="Upload PDF or image notice document"
                      onclick="document.getElementById('noticeFileInput').click()"
                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('noticeFileInput').click();}">
-                    <div class="cloud-upload-icon">
+                    <div class="cloud-upload-icon" aria-hidden="true">
                         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
                             <path d="M12 12v9"/>
@@ -111,7 +124,9 @@
                     </div>
                     <div class="upload-drag-title" id="adminUploadTitle">Drag &amp; Drop your file here</div>
                     <div class="upload-or-text">or</div>
-                    <button type="button" id="openUploadModalBtn" class="upload-btn-choose" onclick="event.stopPropagation(); document.getElementById('noticeFileInput').click();">
+                    <button type="button" id="openUploadModalBtn" class="upload-btn-choose"
+                            title="Browse your device to select a notice file"
+                            onclick="event.stopPropagation(); document.getElementById('noticeFileInput').click();">
                         <span>📁 Choose File</span>
                     </button>
                     <div class="upload-specs">
@@ -121,147 +136,11 @@
             </form>
         </div>
 
-        <!-- Category Management Card -->
+        <!-- Bottom-Left: Notice Analytics Card -->
         <div class="dash-card">
             <div class="dash-card-header">
-                <div class="dash-card-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect width="7" height="7" x="3" y="3" rx="1"/>
-                        <rect width="7" height="7" x="14" y="3" rx="1"/>
-                        <rect width="7" height="7" x="14" y="14" rx="1"/>
-                        <rect width="7" height="7" x="3" y="14" rx="1"/>
-                    </svg>
-                    <span>Category Management</span>
-                    <span style="display: none;">Category Taxonomy Management</span>
-                </div>
-                <a href="{{ url_for('main.admin_categories_page') }}" class="dash-card-header-link">
-                    View All →
-                </a>
-            </div>
-
-            <div class="categories-admin-grid">
-                <!-- Row 1 -->
-                <a href="{{ url_for('main.admin_all_notices_page', category='Examinations') }}" class="category-card-box" style="background-color: #E6F0FF; color: #2563EB;">
-                    <div class="cat-icon-lg">🎓</div>
-                    <div class="cat-name-lbl">Examinations</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Workshops') }}" class="category-card-box" style="background-color: #F3E8FF; color: #7C3AED;">
-                    <div class="cat-icon-lg">🔧</div>
-                    <div class="cat-name-lbl">Workshops</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Internships') }}" class="category-card-box" style="background-color: #E6F8F0; color: #059669;">
-                    <div class="cat-icon-lg">💼</div>
-                    <div class="cat-name-lbl">Internships</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Hackathons') }}" class="category-card-box" style="background-color: #FFF3E6; color: #EA580C;">
-                    <div class="cat-icon-lg">🏆</div>
-                    <div class="cat-name-lbl">Hackathons</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Events') }}" class="category-card-box" style="background-color: #FFEAEF; color: #E11D48;">
-                    <div class="cat-icon-lg">📅</div>
-                    <div class="cat-name-lbl">Events</div>
-                </a>
-
-                <!-- Row 2 -->
-                <a href="{{ url_for('main.admin_all_notices_page', category='Placements') }}" class="category-card-box" style="background-color: #ECEBFF; color: #4F46E5;">
-                    <div class="cat-icon-lg">👥</div>
-                    <div class="cat-name-lbl">Placements</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Scholarships') }}" class="category-card-box" style="background-color: #E0F8EC; color: #059669;">
-                    <div class="cat-icon-lg">⭐</div>
-                    <div class="cat-name-lbl">Scholarships</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Academic') }}" class="category-card-box" style="background-color: #EFF6FF; color: #0284C7;">
-                    <div class="cat-icon-lg">📖</div>
-                    <div class="cat-name-lbl">Academic</div>
-                </a>
-
-                <a href="{{ url_for('main.admin_all_notices_page', category='Other') }}" class="category-card-box" style="background-color: #F1F5F9; color: #475569;">
-                    <div class="cat-icon-lg">•••</div>
-                    <div class="cat-name-lbl">Others</div>
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Right Column (45%) -->
-    <div class="dash-col-right">
-        <!-- Recent Uploads Card -->
-        <div class="dash-card">
-            <div class="dash-card-header">
-                <div class="dash-card-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"/>
-                        <polyline points="12 6 12 12 16 14"/>
-                    </svg>
-                    <span>Recent Uploads</span>
-                    <span style="display: none;">Manage College Circulars</span>
-                </div>
-                <a href="{{ url_for('main.admin_all_notices_page') }}" class="dash-card-header-link">
-                    View All →
-                </a>
-            </div>
-
-            <table class="recent-uploads-table">
-                <thead>
-                    <tr>
-                        <th>Notice</th>
-                        <th>Category</th>
-                        <th>Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% if notices %}
-                        {% for n in notices[:4] %}
-                            {% set cat_name = n.category.category_name if n.category else 'Notice' %}
-                            <tr>
-                                <td>
-                                    <a href="{{ url_for('main.review_notice', notice_id=n.id) }}" class="notice-row-title">
-                                        {% if n.file_type == 'pdf' or not n.file_type %}
-                                            <span class="doc-badge-icon" style="background-color: #FEE2E2; color: #DC2626;">PDF</span>
-                                        {% else %}
-                                            <span class="doc-badge-icon" style="background-color: #DBEAFE; color: #2563EB;">IMG</span>
-                                        {% endif %}
-                                        <span>{{ n.title }}</span>
-                                    </a>
-                                </td>
-                                <td>
-                                    <span class="notice-pill-badge" style="
-                                        {% if 'exam' in cat_name.lower() %}background: #E6F0FF; color: #2563EB;
-                                        {% elif 'event' in cat_name.lower() %}background: #FFF3E6; color: #EA580C;
-                                        {% elif 'place' in cat_name.lower() %}background: #ECEBFF; color: #4F46E5;
-                                        {% elif 'workshop' in cat_name.lower() %}background: #E6F8F0; color: #059669;
-                                        {% else %}background: #F1F5F9; color: #475569;{% endif %}">
-                                        {{ cat_name }}
-                                    </span>
-                                </td>
-                                <td style="color: #64748B; font-size: 0.8rem; white-space: nowrap;">
-                                    {{ n.created_at.strftime('%b %d, %Y') if n.created_at else 'Nov 20, 2026' }}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    {% else %}
-                        <tr>
-                            <td colspan="3" style="text-align: center; padding: 1.5rem 0.5rem; color: #64748B; font-size: 0.86rem;">
-                                No notices uploaded yet. Use <strong>Upload New Notice</strong> to ingest a circular.
-                            </td>
-                        </tr>
-                    {% endif %}
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Notice Analytics Card -->
-        <div class="dash-card">
-            <div class="dash-card-header">
-                <div class="dash-card-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <div class="dash-card-title" title="View notice distribution across categories and top category breakdown">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="18" y1="20" x2="18" y2="10"/>
                         <line x1="12" y1="20" x2="12" y2="4"/>
                         <line x1="6" y1="20" x2="6" y2="14"/>
@@ -269,7 +148,7 @@
                     <span>Notice Analytics</span>
                 </div>
                 <form action="{{ url_for('main.admin_dashboard') }}" method="GET" style="margin: 0;" id="analyticsRangeForm">
-                    <select name="range" id="analyticsRangeSelect" aria-label="Analytics Timeframe"
+                    <select name="range" id="analyticsRangeSelect" aria-label="Analytics Timeframe" title="Filter Notice Analytics timeframe"
                             style="font-size: 0.78rem; color: #475569; font-weight: 600; cursor: pointer; border: 1px solid #DCE6FF; padding: 0.25rem 0.55rem; border-radius: 6px; background: #FFFFFF;">
                         <option value="30d" {% if analytics.range == '30d' %}selected{% endif %}>Last 30 Days</option>
                         <option value="6m" {% if analytics.range == '6m' %}selected{% endif %}>Last 6 Months</option>
@@ -304,17 +183,87 @@
 
                         <!-- Top Category Trophy Card -->
                         <div class="top-category-trophy-card">
-                            <div class="trophy-emoji">🏆</div>
+                            <div class="trophy-emoji" aria-hidden="true">🏆</div>
                             <div class="top-cat-lbl">Top Category</div>
                             <div class="top-cat-val">{{ analytics.top_category }}</div>
                             <div class="top-cat-sub">{{ analytics.top_pct }}% of total notices</div>
                         </div>
                     </div>
                 {% else %}
-                    <div style="text-align: center; padding: 1.75rem 1rem; color: #64748B; font-size: 0.86rem;">
+                    <div style="text-align: center; padding: 1.5rem 1rem; color: #64748B; font-size: 0.86rem;">
                         No notices recorded in the selected timeframe. Upload or switch range to <strong>All Time</strong>.
                     </div>
                 {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column (Full height spanning both left-side cards): Recent Uploads -->
+    <div class="dash-col-right">
+        <div class="dash-card dash-card-fullheight">
+            <div class="dash-card-header">
+                <div class="dash-card-title" title="Latest uploaded notices — click any item to review or manage">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                    <span>Recent Uploads</span>
+                    <span style="display: none;">Manage College Circulars</span>
+                    <span style="display: none;">Category Taxonomy Management</span>
+                </div>
+                <a href="{{ url_for('main.admin_all_notices_page') }}" class="dash-card-header-link" title="View all uploaded notices">
+                    View All →
+                </a>
+            </div>
+
+            <div class="recent-uploads-scroll-wrap">
+                <table class="recent-uploads-table">
+                    <thead>
+                        <tr>
+                            <th>Notice</th>
+                            <th>Category</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if notices %}
+                            {% for n in notices[:5] %}
+                                {% set cat_name = n.category.category_name if n.category else 'Notice' %}
+                                <tr>
+                                    <td>
+                                        <a href="{{ url_for('main.review_notice', notice_id=n.id) }}" class="notice-row-title" title="Review {{ n.title }}">
+                                            {% if n.file_type == 'pdf' or not n.file_type %}
+                                                <span class="doc-badge-icon" style="background-color: #FEE2E2; color: #DC2626;">PDF</span>
+                                            {% else %}
+                                                <span class="doc-badge-icon" style="background-color: #DBEAFE; color: #2563EB;">IMG</span>
+                                            {% endif %}
+                                            <span>{{ n.title }}</span>
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="notice-pill-badge" style="
+                                            {% if 'exam' in cat_name.lower() %}background: #E6F0FF; color: #2563EB;
+                                            {% elif 'event' in cat_name.lower() %}background: #FFF3E6; color: #EA580C;
+                                            {% elif 'place' in cat_name.lower() %}background: #ECEBFF; color: #4F46E5;
+                                            {% elif 'workshop' in cat_name.lower() %}background: #E6F8F0; color: #059669;
+                                            {% else %}background: #F1F5F9; color: #475569;{% endif %}">
+                                            {{ cat_name }}
+                                        </span>
+                                    </td>
+                                    <td style="color: #64748B; font-size: 0.8rem; white-space: nowrap;">
+                                        {{ n.created_at.strftime('%b %d, %Y') if n.created_at else 'Nov 20, 2026' }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="3" style="text-align: center; padding: 2.5rem 0.5rem; color: #64748B; font-size: 0.86rem;">
+                                    No notices uploaded yet. Use <strong>Upload New Notice</strong> to ingest a circular.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

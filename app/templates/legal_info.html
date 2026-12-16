@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Terms of Service' if page_kind == 'terms' else 'Privacy Policy' }} – NoticeLens{% endblock %}
+
+{% block content %}
+<div class="nl-legal-container">
+    <div class="nl-legal-card">
+        <div style="margin-bottom: 1.5rem;">
+            <a href="{{ url_for('main.register_page') }}" style="font-size: 0.88rem; font-weight: 600; color: #4930F5;">
+                &larr; Back to Registration
+            </a>
+        </div>
+
+        {% if page_kind == 'terms' %}
+            <h1 style="font-size: 1.75rem; font-weight: 800; color: #111936; margin-bottom: 0.75rem;">NoticeLens Terms of Service</h1>
+            <p style="color: #5A6484; font-size: 0.94rem; line-height: 1.7; margin-bottom: 1rem;">
+                NoticeLens is an institutional circular ingestion, OCR intelligence, and campus notice tracking platform.
+                By creating an account, you agree to use campus circular feeds, deadline reminders, and calendar exports solely for legitimate academic and administrative activities.
+            </p>
+            <p style="color: #5A6484; font-size: 0.94rem; line-height: 1.7;">
+                Authorized college administrators are responsible for verifying uploaded circular accuracy before publication.
+            </p>
+        {% else %}
+            <h1 style="font-size: 1.75rem; font-weight: 800; color: #111936; margin-bottom: 0.75rem;">NoticeLens Privacy Policy</h1>
+            <p style="color: #5A6484; font-size: 0.94rem; line-height: 1.7; margin-bottom: 1rem;">
+                NoticeLens collects only the account information required to personalize campus notice feeds and deadline alerts—such as your full name, institutional email address, selected college, and notification preferences.
+            </p>
+            <p style="color: #5A6484; font-size: 0.94rem; line-height: 1.7;">
+                Account passwords are stored as salted PBKDF2-SHA256 cryptographic hashes and are never persisted or exposed in plaintext.
+            </p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initDemoLogin();
     initSystemProbes();
     initNotifications();
+    initReminderNotificationEngine();
 });
 
 /**
@@ -680,5 +681,152 @@ function initDashboardShell() {
                 if (bellBtn) bellBtn.setAttribute("aria-expanded", "false");
             }
         }
+    });
+}
+
+/**
+ * Proactive Student Deadline Reminder Notification Engine:
+ * - Registers /sw.js Service Worker for browser notifications
+ * - Polls /api/notifications/poll every 10s + on focus/visibility
+ * - Surfaces non-duplicate In-App Reminder Popup Alert + Desktop Notification API (with denied fallback)
+ */
+function initReminderNotificationEngine() {
+    const userRole = document.body?.dataset?.userRole || "";
+    const userId = document.body?.dataset?.userId || "";
+    if (userRole !== "student" || !userId) return;
+
+    let swReg = null;
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
+            swReg = reg;
+        }).catch(() => {});
+    }
+
+    const storageKey = `nl_seen_notif_ids_${userId}`;
+    function getSeenSet() {
+        try {
+            const raw = localStorage.getItem(storageKey);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch {
+            return new Set();
+        }
+    }
+    function markSeen(id) {
+        try {
+            const s = getSeenSet();
+            s.add(id);
+            const trimmed = Array.from(s).slice(-100);
+            localStorage.setItem(storageKey, JSON.stringify(trimmed));
+        } catch {}
+    }
+
+    function showInAppReminderPopup(notif) {
+        let stack = document.getElementById("nlReminderPopupStack");
+        if (!stack) {
+            stack = document.createElement("div");
+            stack.id = "nlReminderPopupStack";
+            stack.className = "nl-reminder-popup-stack";
+            document.body.appendChild(stack);
+        }
+
+        const card = document.createElement("div");
+        card.className = "nl-reminder-popup-card";
+        card.setAttribute("role", "alert");
+        const targetUrl = notif.notice_id ? `/notices/${notif.notice_id}` : "/student/reminders";
+
+        card.innerHTML = `
+            <div class="nl-reminder-popup-head">
+                <span>⏰ Deadline Reminder Alert</span>
+                <button type="button" class="nl-reminder-popup-close" aria-label="Dismiss reminder">&times;</button>
+            </div>
+            <div class="nl-reminder-popup-title">${escapeHtml(notif.title)}</div>
+            <div class="nl-reminder-popup-msg">${escapeHtml(notif.message)}</div>
+            <div class="nl-reminder-popup-actions">
+                <a href="${targetUrl}" class="nl-reminder-popup-link">Open Notice &rarr;</a>
+                <button type="button" class="nl-reminder-popup-ack">Mark Read</button>
+            </div>
+        `;
+
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const dismiss = () => card.remove();
+        card.querySelector(".nl-reminder-popup-close").addEventListener("click", dismiss);
+        card.querySelector(".nl-reminder-popup-ack").addEventListener("click", async () => {
+            try {
+                await fetch(`/api/notifications/${notif.id}/read`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken }
+                });
+            } catch {}
+            dismiss();
+            pollDueReminders();
+        });
+
+        stack.appendChild(card);
+        setTimeout(() => {
+            if (card.parentNode) card.remove();
+        }, 20000);
+    }
+
+    function dispatchBrowserOrInApp(notif) {
+        const targetUrl = notif.notice_id ? `/notices/${notif.notice_id}` : "/student/reminders";
+        // Always show visible In-App popup inside NoticeLens (works seamlessly even if permission is denied)
+        showInAppReminderPopup(notif);
+
+        if ("Notification" in window && Notification.permission === "granted") {
+            const tag = `noticelens-notif-${notif.id}`;
+            if (swReg && swReg.active) {
+                swReg.active.postMessage({
+                    type: "SHOW_REMINDER",
+                    title: notif.title,
+                    body: notif.message,
+                    url: targetUrl,
+                    tag: tag
+                });
+            } else {
+                try {
+                    const browserNotif = new Notification(notif.title, { body: notif.message, tag: tag });
+                    browserNotif.onclick = () => {
+                        window.focus();
+                        window.location.href = targetUrl;
+                    };
+                } catch {}
+            }
+        }
+    }
+
+    async function pollDueReminders() {
+        try {
+            const resp = await fetch("/api/notifications/poll", { credentials: "same-origin" });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data || !data.success) return;
+
+            const badge = document.getElementById("notificationCountBadge");
+            if (badge) {
+                const count = Number(data.unread_count || 0);
+                badge.textContent = count > 9 ? "9+" : String(count);
+                badge.style.display = count > 0 ? "flex" : "none";
+            }
+
+            const seen = getSeenSet();
+            const candidates = [...(data.triggered || []), ...(data.unread || [])];
+            const handledInPass = new Set();
+            candidates.forEach((n) => {
+                if (!n || !n.id || handledInPass.has(n.id)) return;
+                handledInPass.add(n.id);
+                if (!seen.has(n.id)) {
+                    markSeen(n.id);
+                    dispatchBrowserOrInApp(n);
+                }
+            });
+        } catch {}
+    }
+
+    // Check immediately after load, when tab regains focus, and every 10 seconds
+    pollDueReminders();
+    setInterval(pollDueReminders, 10000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") pollDueReminders();
     });
 }

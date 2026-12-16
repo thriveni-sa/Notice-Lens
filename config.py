@@ -33,6 +33,17 @@ class Config:
     # SQLAlchemy Configuration
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    # Supabase Cloud Backend Configuration
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+    SUPABASE_PUBLISHABLE_KEY = (
+        os.getenv("SUPABASE_PUBLISHABLE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+        or ""
+    ).strip()
+    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "notice-documents").strip() or "notice-documents"
+    USE_SUPABASE_BACKEND = os.getenv("USE_SUPABASE_BACKEND", "False").lower() in ("true", "1", "yes")
+
     # Session & Security Settings
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
@@ -73,6 +84,7 @@ class TestingConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
     CSRF_ENABLED = False
+    USE_SUPABASE_BACKEND = False
 
 
 class ProductionConfig(Config):

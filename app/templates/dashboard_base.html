@@ -17,7 +17,9 @@
     {% block head %}{% endblock %}
 </head>
 
-<body class="dashboard-body {% if current_user and current_user.is_admin and current_user.theme_preference == 'dark' %}admin-dark-theme{% endif %}">
+<body class="dashboard-body {% if current_user and current_user.is_admin and current_user.theme_preference == 'dark' %}admin-dark-theme{% endif %}"
+      data-user-role="{{ 'student' if current_user and current_user.is_student else ('admin' if current_user and current_user.is_admin else '') }}"
+      data-user-id="{{ current_user.id if current_user else '' }}">
     <div class="dashboard-wrapper">
         <!-- Mobile / Tablet Sidebar Backdrop -->
         <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
@@ -38,23 +40,29 @@
                 <!-- Navigation List -->
                 <nav class="sidebar-nav">
                     {% if current_user and current_user.is_admin %}
-                        <!-- Admin Navigation (4 core items matching Admin Reference Screens) -->
-                        <a href="{{ url_for('main.admin_dashboard') }}" class="sidebar-link {% if active_page == 'admin_dashboard' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <!-- Admin Navigation -->
+                        <a href="{{ url_for('main.admin_dashboard') }}"
+                           title="Admin Dashboard — Upload notices, monitor analytics & review recent uploads"
+                           class="sidebar-link {% if active_page == 'admin_dashboard' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
                                 <polyline points="9 22 9 12 15 12 15 22"/>
                             </svg>
                             <span>Dashboard</span>
                         </a>
-                        <a href="{{ url_for('main.admin_all_notices_page') }}" class="sidebar-link {% if active_page == 'admin_all_notices' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.admin_all_notices_page') }}"
+                           title="All Notices — Browse, search & filter all uploaded campus circulars"
+                           class="sidebar-link {% if active_page == 'admin_all_notices' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m3 11 18-5v12L3 14v-3z"/>
                                 <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
                             </svg>
                             <span>All Notices</span>
                         </a>
-                        <a href="{{ url_for('main.admin_notices_page') }}" class="sidebar-link {% if active_page in ['admin_notices', 'admin_upload', 'admin_categories'] %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.admin_notices_page') }}"
+                           title="Manage Notices — Create, edit, publish, archive & organize circulars"
+                           class="sidebar-link {% if active_page in ['admin_notices', 'admin_upload', 'admin_categories'] %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
                                 <polyline points="14 2 14 8 20 8"/>
                                 <line x1="16" y1="13" x2="8" y2="13"/>
@@ -63,44 +71,47 @@
                             </svg>
                             <span>Manage Notices</span>
                         </a>
-                        <a href="{{ url_for('main.admin_settings_page') }}" class="sidebar-link {% if active_page in ['admin_settings', 'admin_profile'] %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
-                                <circle cx="12" cy="12" r="3"/>
-                            </svg>
-                            <span>Settings</span>
-                        </a>
                     {% else %}
-                        <!-- Student Navigation (5 core items matching Reference Screens 1-6) -->
-                        <a href="{{ url_for('main.student_dashboard') }}" class="sidebar-link {% if active_page == 'student_dashboard' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <!-- Student Navigation (One clear path per feature) -->
+                        <a href="{{ url_for('main.student_dashboard') }}"
+                           title="Student Dashboard — Overview of latest notices & upcoming deadlines"
+                           class="sidebar-link {% if active_page == 'student_dashboard' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
                                 <polyline points="9 22 9 12 15 12 15 22"/>
                             </svg>
                             <span>Dashboard</span>
                         </a>
-                        <a href="{{ url_for('main.student_notices_page') }}" class="sidebar-link {% if active_page == 'student_notices' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.student_notices_page') }}"
+                           title="All Notices — Search and browse all published college circulars"
+                           class="sidebar-link {% if active_page == 'student_notices' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m3 11 18-5v12L3 14v-3z"/>
                                 <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
                             </svg>
                             <span>All Notices</span>
                         </a>
-                        <a href="{{ url_for('main.student_saved_page') }}" class="sidebar-link {% if active_page == 'student_saved' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.student_saved_page') }}"
+                           title="Saved Notices — View your bookmarked notices"
+                           class="sidebar-link {% if active_page == 'student_saved' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
                             </svg>
                             <span>Saved Notices</span>
                         </a>
-                        <a href="{{ url_for('main.student_reminders_page') }}" class="sidebar-link {% if active_page == 'student_reminders' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.student_reminders_page') }}"
+                           title="My Reminders — Track notice deadline alerts and reminders"
+                           class="sidebar-link {% if active_page == 'student_reminders' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
                                 <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
                             </svg>
                             <span>My Reminders</span>
                         </a>
-                        <a href="{{ url_for('main.student_categories_page') }}" class="sidebar-link {% if active_page == 'student_categories' %}active{% endif %}">
-                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <a href="{{ url_for('main.student_categories_page') }}"
+                           title="Categories — Explore notices grouped by category"
+                           class="sidebar-link {% if active_page == 'student_categories' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect width="7" height="7" x="3" y="3" rx="1"/>
                                 <rect width="7" height="7" x="14" y="3" rx="1"/>
                                 <rect width="7" height="7" x="14" y="14" rx="1"/>
@@ -211,9 +222,6 @@
                             {% else %}
                                 <a href="{{ url_for('main.student_profile_page') }}" class="dropdown-item" role="menuitem">
                                     <span>👤</span><span>My Profile</span>
-                                </a>
-                                <a href="{{ url_for('main.student_calendar_page') }}" class="dropdown-item" role="menuitem">
-                                    <span>📅</span><span>Academic Calendar</span>
                                 </a>
                                 <a href="{{ url_for('main.student_settings_page') }}" class="dropdown-item" role="menuitem">
                                     <span>⚙️</span><span>Account Settings</span>

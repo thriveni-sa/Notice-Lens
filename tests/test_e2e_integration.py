@@ -134,7 +134,8 @@ class NoticeLensE2EIntegrationTestCase(unittest.TestCase):
 
         self.assertIn("NoticeLens", html)
         self.assertIn("College Notice Intelligence Platform", html)
-        self.assertIn("Sign In", html)
+        self.assertIn("Enter Student Portal", html)
+        self.assertIn("Admin Command Center", html)
         self.assertIn("Register", html)
         self.assertIn("Examinations", html)
         self.assertIn("Placements", html)
@@ -143,49 +144,64 @@ class NoticeLensE2EIntegrationTestCase(unittest.TestCase):
     # 2. Student Registration, Validation & Duplicate Prevention
     # -----------------------------------------------------------------------
     def test_e2e_student_registration_and_validation(self):
-        """Verify student registration, input validation, and email uniqueness."""
-        # 1. Valid registration
+        """Verify student registration -> Pending Approval -> Admin Approval -> Student Login workflow."""
         reg_resp = self.client.post("/register", data={
             "full_name": "Kavya Nair",
             "email": "kavya.nair@college.edu",
+            "phone": "9876543299",
             "password": "Password123!",
-            "confirm_password": "Password123!",
-            "department": "Electronics & Communication",
-            "academic_year": "2nd Year"
+            "college_name": "SJC Institute of Technology",
         }, follow_redirects=True)
         self.assertEqual(reg_resp.status_code, 200)
-        self.assertIn("Account registered successfully!", reg_resp.get_data(as_text=True))
+        self.assertIn("Pending Administrator Approval", reg_resp.get_data(as_text=True))
 
         with self.app.app_context():
             user = User.query.filter_by(email="kavya.nair@college.edu").first()
             self.assertIsNotNone(user)
             self.assertEqual(user.role, User.ROLE_STUDENT)
-            self.assertEqual(user.department, "Electronics & Communication")
-            self.assertTrue(user.check_password("Password123!"))
+            self.assertEqual(user.phone, "+91 9876543299")
+            self.assertEqual(user.college_name, "SJC Institute of Technology")
+            self.assertEqual(user.approval_status, User.APPROVAL_PENDING)
+            self.assertFalse(user.is_active)
+            user_id = user.id
 
-        # 2. Duplicate registration attempt with same email -> 409 Conflict
-        dup_resp = self.client.post("/register", data={
+        # Pending student blocked from logging in
+        blocked_login = self._login("kavya.nair@college.edu", "Password123!")
+        self.assertIn("pending administrator approval", blocked_login.get_data(as_text=True).lower())
+
+        # Admin views Student Management and approves student
+        self._login("dean.admin@college.edu", "AdminSecurePassword123!")
+        mgmt_html = self.client.get("/admin/students").get_data(as_text=True)
+        self.assertIn("Kavya Nair", mgmt_html)
+        self.assertIn("Pending Approval", mgmt_html)
+
+        app_resp = self.client.post(f"/admin/students/{user_id}/approve", data={}, follow_redirects=True)
+        self.assertEqual(app_resp.status_code, 200)
+        self._logout()
+
+        # Duplicate email & duplicate phone rejected on public registration
+        dup_email_resp = self.client.post("/register", data={
             "full_name": "Kavya Nair Duplicate",
             "email": "kavya.nair@college.edu",
+            "phone": "9876543298",
             "password": "Password123!",
-            "confirm_password": "Password123!",
-            "department": "Electronics & Communication",
-            "academic_year": "2nd Year"
-        }, follow_redirects=True)
-        self.assertEqual(dup_resp.status_code, 409)
-        self.assertIn("already exists", dup_resp.get_data(as_text=True))
+            "college_name": "SJC Institute of Technology",
+        })
+        self.assertEqual(dup_email_resp.status_code, 409)
 
-        # 3. Password mismatch validation -> 400 Bad Request
-        mismatch_resp = self.client.post("/register", data={
-            "full_name": "Mismatch User",
-            "email": "mismatch@college.edu",
+        dup_phone_resp = self.client.post("/register", data={
+            "full_name": "Another Student Same Phone",
+            "email": "unique.email@college.edu",
+            "phone": "9876543299",
             "password": "Password123!",
-            "confirm_password": "DifferentPassword123!",
-            "department": "Computer Science",
-            "academic_year": "1st Year"
-        }, follow_redirects=True)
-        self.assertEqual(mismatch_resp.status_code, 400)
-        self.assertIn("do not match", mismatch_resp.get_data(as_text=True))
+            "college_name": "SJC Institute of Technology",
+        })
+        self.assertEqual(dup_phone_resp.status_code, 409)
+
+        # Approved student logs in and reaches Student Dashboard
+        ok_login = self._login("kavya.nair@college.edu", "Password123!")
+        self.assertIn("Student Dashboard", ok_login.get_data(as_text=True))
+        self._logout()
 
     # -----------------------------------------------------------------------
     # 3. Authentication, Role Redirection & Access Control

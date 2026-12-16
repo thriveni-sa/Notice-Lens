@@ -16,12 +16,18 @@ class User(db.Model):
     ROLE_STUDENT = "student"
     VALID_ROLES = {ROLE_ADMIN, ROLE_STUDENT}
 
+    APPROVAL_PENDING = "pending"
+    APPROVAL_APPROVED = "approved"
+    APPROVAL_REJECTED = "rejected"
+    VALID_APPROVAL_STATUSES = {APPROVAL_PENDING, APPROVAL_APPROVED, APPROVAL_REJECTED}
+
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     full_name = db.Column(db.String(120), nullable=False)
     email = db.Column(db.String(150), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default=ROLE_STUDENT, index=True)
     student_id = db.Column(db.String(50), nullable=True, index=True)  # Student USN / University ID
+    college_name = db.Column(db.String(150), nullable=True)
     department = db.Column(db.String(100), nullable=True, index=True)
     academic_year = db.Column(db.String(50), nullable=True)
     phone = db.Column(db.String(30), nullable=True)
@@ -29,6 +35,8 @@ class User(db.Model):
     avatar_filename = db.Column(db.String(255), nullable=True)
     last_login_at = db.Column(db.DateTime, nullable=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    approval_status = db.Column(db.String(20), nullable=False, default=APPROVAL_APPROVED, index=True)
+    must_change_password = db.Column(db.Boolean, nullable=False, default=False)
     section = db.Column(db.String(20), nullable=True)
     current_semester = db.Column(db.String(50), nullable=True)
     interests = db.Column(db.String(255), nullable=True)  # Comma-separated student interest categories
@@ -70,15 +78,18 @@ class User(db.Model):
     def __init__(self, full_name: str, email: str, role: str = ROLE_STUDENT,
                  department: Optional[str] = None, academic_year: Optional[str] = None,
                  interests: Optional[str] = None, password: Optional[str] = None,
-                 student_id: Optional[str] = None, phone: Optional[str] = None,
+                 student_id: Optional[str] = None, college_name: Optional[str] = None,
+                 phone: Optional[str] = None,
                  designation: Optional[str] = None, avatar_filename: Optional[str] = None,
-                 is_active: bool = True,
+                 is_active: bool = True, approval_status: str = APPROVAL_APPROVED,
+                 must_change_password: bool = False,
                  section: Optional[str] = None, current_semester: Optional[str] = None,
                  in_app_alerts_enabled: bool = True, email_notifications_enabled: bool = True,
                  theme_preference: str = "light"):
         self.full_name = full_name.strip()
         self.email = email.strip().lower()
         self.role = role.lower() if role in self.VALID_ROLES else self.ROLE_STUDENT
+        self.college_name = college_name.strip() if college_name else None
         self.department = department.strip() if department else None
         self.academic_year = academic_year.strip() if academic_year else None
         self.interests = interests.strip() if interests else None
@@ -87,6 +98,9 @@ class User(db.Model):
         self.designation = designation.strip() if designation else None
         self.avatar_filename = avatar_filename.strip() if avatar_filename else None
         self.is_active = bool(is_active)
+        norm_approval = str(approval_status or self.APPROVAL_APPROVED).strip().lower()
+        self.approval_status = norm_approval if norm_approval in self.VALID_APPROVAL_STATUSES else self.APPROVAL_APPROVED
+        self.must_change_password = bool(must_change_password)
         self.section = section.strip() if section else None
         self.current_semester = current_semester.strip() if current_semester else None
         self.in_app_alerts_enabled = bool(in_app_alerts_enabled)
@@ -152,6 +166,7 @@ class User(db.Model):
             "full_name": self.full_name,
             "email": self.email,
             "student_id": self.student_id,
+            "college_name": self.college_name,
             "role": self.role,
             "department": self.department,
             "academic_year": self.academic_year,
@@ -160,6 +175,8 @@ class User(db.Model):
             "avatar_filename": self.avatar_filename,
             "last_login_at": self.last_login_at.isoformat() if self.last_login_at else None,
             "is_active": bool(self.is_active),
+            "approval_status": getattr(self, "approval_status", self.APPROVAL_APPROVED) or self.APPROVAL_APPROVED,
+            "must_change_password": bool(self.must_change_password),
             "section": self.section,
             "current_semester": self.current_semester,
             "interests": self.interest_list,

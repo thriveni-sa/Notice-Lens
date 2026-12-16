@@ -24,11 +24,11 @@
     </div>
 </section>
 
-<!-- 4 Statistics Cards (100% Real Database Metrics) -->
-<section class="dash-stats-grid-4" aria-label="Dashboard statistics">
+<!-- 3 Statistics Cards (Notifications / View All removed per layout simplification) -->
+<section class="dash-stats-grid-3" aria-label="Dashboard statistics">
     <!-- Card 1: Total Notices -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #E6F0FF; color: #2563EB;" aria-hidden="true">
+    <div class="stat-card" title="Total active published notices">
+        <div class="stat-icon-box" style="background-color: #E6F0FF; color: #2563EB;" title="Total Notices" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
@@ -48,8 +48,8 @@
     </div>
 
     <!-- Card 2: Upcoming Deadlines -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #FFF3E6; color: #EA580C;" aria-hidden="true">
+    <div class="stat-card" title="Notices with deadlines in the next 14 days">
+        <div class="stat-icon-box" style="background-color: #FFF3E6; color: #EA580C;" title="Upcoming Deadlines" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round">
                 <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
@@ -69,8 +69,8 @@
     </div>
 
     <!-- Card 3: Saved Notices -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #F3E8FF; color: #7C3AED;" aria-hidden="true">
+    <div class="stat-card" title="Total notices you have bookmarked">
+        <div class="stat-icon-box" style="background-color: #F3E8FF; color: #7C3AED;" title="Saved Notices" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
                 <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
             </svg>
@@ -78,27 +78,10 @@
         <div class="stat-info">
             <div class="stat-number">{{ stats.saved_count }}</div>
             <div class="stat-label">Saved Notices</div>
-            <a href="{{ url_for('main.student_saved_page') }}" class="stat-pill-action" style="background-color: #F3E8FF; color: #7C3AED;">
-                View All →
-            </a>
+            <span class="stat-pill-action" style="background-color: #F3E8FF; color: #7C3AED;">
+                Bookmarked
+            </span>
             <span class="sr-only">My Saved Notices</span>
-        </div>
-    </div>
-
-    <!-- Card 4: Notifications -->
-    <div class="stat-card">
-        <div class="stat-icon-box" style="background-color: #E6F8F0; color: #059669;" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-            </svg>
-        </div>
-        <div class="stat-info">
-            <div class="stat-number">{{ stats.notifications_count }}</div>
-            <div class="stat-label">Notifications</div>
-            <a href="{{ url_for('main.student_reminders_page') }}" class="stat-pill-action" style="background-color: #E6F8F0; color: #059669;">
-                View All →
-            </a>
         </div>
     </div>
 </section>
@@ -132,7 +115,7 @@
     <!-- Left Column (~60%): Latest Notices Card -->
     <div class="dash-card" style="margin-bottom: 0;">
         <div class="dash-card-header">
-            <div class="dash-card-title">
+            <div class="dash-card-title" title="Most recent published campus circulars">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -140,9 +123,6 @@
                 </svg>
                 <span>Latest Notices</span>
             </div>
-            <a href="{{ url_for('main.student_notices_page') }}" class="dash-card-header-link">
-                View All →
-            </a>
         </div>
 
         <div class="latest-notices-list" id="dashboardLatestNotices">
@@ -252,7 +232,7 @@
 
                             <button type="button"
                                     class="btn-bookmark-action {% if n.id in saved_notice_ids %}saved{% endif %}"
-                                    onclick="toggleBookmark({{ n.id }}, this)"
+                                    onclick="toggleBookmark('{{ n.id }}', this)"
                                     title="{% if n.id in saved_notice_ids %}Remove bookmark{% else %}Bookmark notice{% endif %}"
                                     aria-label="Toggle bookmark for {{ n.title }}">
                                 <svg width="18" height="18" viewBox="0 0 24 24"
@@ -284,7 +264,7 @@
     <!-- Right Column (~40%): Upcoming Deadlines Card (100% Real Data) -->
     <div class="dash-card" style="margin-bottom: 0;">
         <div class="dash-card-header">
-            <div class="dash-card-title">
+            <div class="dash-card-title" title="Notices with upcoming submission or event deadlines">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"/>
@@ -293,9 +273,6 @@
                 <span>Upcoming Deadlines</span>
                 <span class="sr-only">Upcoming Submission &amp; Event Deadlines</span>
             </div>
-            <a href="{{ url_for('main.student_calendar_page') }}" class="dash-card-header-link">
-                View All →
-            </a>
         </div>
 
         <div class="upcoming-deadlines-list">
@@ -338,24 +315,23 @@
                 {% endfor %}
             {% else %}
                 <div style="text-align: center; padding: 2.25rem 1rem; color: var(--text-muted);">
-                    <div style="font-size: 1.85rem; margin-bottom: 0.35rem;">📅</div>
+                    <div style="font-size: 1.85rem; margin-bottom: 0.35rem;">⏳</div>
                     <div style="font-weight: 700; color: var(--navy-deep); font-size: 0.92rem; margin-bottom: 0.2rem;">
                         No Upcoming Deadlines
                     </div>
-                    <p style="font-size: 0.82rem; margin-bottom: 0.85rem;">
+                    <p style="font-size: 0.82rem; margin-bottom: 0;">
                         No submission deadlines in the next 14 days.
                     </p>
-                    <a href="{{ url_for('main.student_calendar_page') }}" class="dash-card-header-link">Open Calendar →</a>
                 </div>
             {% endif %}
         </div>
     </div>
 </div>
 
-<!-- Bottom Full-Width Notice Categories Card matching Reference Image 2 -->
-<div class="dash-card categories-full-card" style="margin-top: 1.5rem;">
+<!-- Bottom Full-Width Notice Categories Card -->
+<div class="dash-card categories-full-card">
     <div class="dash-card-header">
-        <div class="dash-card-title">
+        <div class="dash-card-title" title="Filter notices directly by category">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="7" height="7" x="3" y="3" rx="1"/>
@@ -365,9 +341,6 @@
             </svg>
             <span>Notice Categories</span>
         </div>
-        <a href="{{ url_for('main.student_categories_page') }}" class="dash-card-header-link">
-            View All →
-        </a>
     </div>
 
     <div class="categories-student-grid">

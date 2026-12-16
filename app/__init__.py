@@ -64,11 +64,14 @@ def _ensure_user_profile_columns(app: Flask) -> None:
             existing_cols = {col["name"] for col in inspector.get_columns("users")}
             migrations = [
                 ("student_id", "VARCHAR(50)"),
+                ("college_name", "VARCHAR(150)"),
                 ("phone", "VARCHAR(30)"),
                 ("designation", "VARCHAR(100)"),
                 ("avatar_filename", "VARCHAR(255)"),
                 ("last_login_at", "DATETIME"),
                 ("is_active", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("approval_status", "VARCHAR(20) NOT NULL DEFAULT 'approved'"),
+                ("must_change_password", "BOOLEAN NOT NULL DEFAULT 0"),
                 ("section", "VARCHAR(20)"),
                 ("current_semester", "VARCHAR(50)"),
                 ("in_app_alerts_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
@@ -78,6 +81,14 @@ def _ensure_user_profile_columns(app: Flask) -> None:
             for col_name, col_type in migrations:
                 if col_name not in existing_cols:
                     db.session.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
+
+            if inspector.has_table("reminder_settings"):
+                rem_cols = {col["name"] for col in inspector.get_columns("reminder_settings")}
+                if "last_notified_at" not in rem_cols:
+                    db.session.execute(text("ALTER TABLE reminder_settings ADD COLUMN last_notified_at DATETIME"))
+                if "updated_at" not in rem_cols:
+                    db.session.execute(text("ALTER TABLE reminder_settings ADD COLUMN updated_at DATETIME"))
+
             db.session.commit()
     except Exception as exc:
         logger.debug("Optional user column check skipped: %s", exc)
@@ -90,15 +101,63 @@ def register_security_hooks(app: Flask):
 
     @app.before_request
     def load_logged_in_user():
-        """Load the authenticated user into flask.g for the current request lifecycle."""
-        user_id = session.get("user_id")
-        if user_id is None:
-            g.current_user = None
-        else:
-            g.current_user = db.session.get(User, user_id)
-            if g.current_user is None:
-                # User was removed from DB; invalidate stale session
+        """Load the authenticated user into flask.g and enforce active-account & password-change checks."""
+        from flask import redirect, url_for
+        from app.services.supabase_client import is_supabase_backend_enabled
+
+        if is_supabase_backend_enabled():
+            from app.services.supabase_auth import resolve_authenticated_profile
+
+            sb_access = session.get("sb_access_token")
+            sb_refresh = session.get("sb_refresh_token")
+            if not sb_access and not sb_refresh:
+                g.current_user = None
+                g.supabase_access_token = None
+                return
+
+            user_proxy, active_access, active_refresh = resolve_authenticated_profile(sb_access, sb_refresh)
+            if user_proxy is None or not active_access:
                 session.clear()
+                g.current_user = None
+                g.supabase_access_token = None
+                return
+
+            session["sb_access_token"] = active_access
+            if active_refresh:
+                session["sb_refresh_token"] = active_refresh
+            session["user_id"] = user_proxy.id
+            session["user_role"] = user_proxy.role
+            session["user_name"] = user_proxy.full_name
+            session["user_email"] = user_proxy.email
+            g.current_user = user_proxy
+            g.supabase_access_token = active_access
+        else:
+            user_id = session.get("user_id")
+            if user_id is None:
+                g.current_user = None
+                return
+
+            g.current_user = db.session.get(User, user_id)
+            if (
+                g.current_user is None
+                or not getattr(g.current_user, "is_active", True)
+                or getattr(g.current_user, "approval_status", User.APPROVAL_APPROVED) != User.APPROVAL_APPROVED
+            ):
+                # User removed, deactivated, or unapproved by admin; terminate session immediately
+                session.clear()
+                g.current_user = None
+                return
+
+        if getattr(g.current_user, "must_change_password", False):
+            allowed_prefixes = ("/static/", "/change-password-required", "/logout", "/api/health", "/reset-password", "/auth/confirm")
+            if not any(request.path.startswith(p) for p in allowed_prefixes):
+                if request.path.startswith("/api/") or request.is_json:
+                    return jsonify({
+                        "error": "Password Change Required",
+                        "message": "Please change your temporary password before continuing.",
+                        "redirect": "/change-password-required",
+                    }), 403
+                return redirect(url_for("main.force_change_password_page"))
 
     @app.before_request
     def csrf_protection():

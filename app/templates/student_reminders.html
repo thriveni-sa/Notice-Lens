@@ -43,6 +43,9 @@
     {% elif entry.urgency == 'urgent' %}
         {% set pill_bg = '#FFF3E6' %}
         {% set pill_fg = '#EA580C' %}
+    {% elif entry.urgency == 'triggered' %}
+        {% set pill_bg = '#ECFDF5' %}
+        {% set pill_fg = '#059669' %}
     {% elif entry.urgency == 'muted' %}
         {% set pill_bg = '#F1F5F9' %}
         {% set pill_fg = '#64748B' %}
@@ -85,7 +88,7 @@
                     </span>
                 {% endif %}
                 <span>•</span>
-                <span>Alert: {{ r.reminder_date.strftime('%b %d, %I:%M %p') }} ({{ 'Email' if r.reminder_type == 'email' else 'In-App' }})</span>
+                <span>Alert: <span class="nl-utc-dt" data-utc-iso="{{ r.reminder_date.isoformat() }}Z">{{ r.reminder_date.strftime('%b %d, %I:%M %p') }}</span> ({{ 'Email' if r.reminder_type == 'email' else 'In-App' }})</span>
             </div>
         </div>
 
@@ -104,7 +107,17 @@
 
             <button type="button"
                     class="reminder-icon-btn"
-                    onclick="toggleReminderState({{ r.id }}, this)"
+                    onclick="openEditReminderModal('{{ r.id }}', '{{ r.reminder_date.isoformat() }}Z', '{{ r.reminder_type }}', '{{ n.title|e }}')"
+                    title="Edit reminder schedule"
+                    aria-label="Edit reminder">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+            </button>
+
+            <button type="button"
+                    class="reminder-icon-btn"
+                    onclick="toggleReminderState('{{ r.id }}', this)"
                     title="{{ 'Mute reminder' if r.is_enabled else 'Resume reminder' }}"
                     aria-label="{{ 'Mute reminder' if r.is_enabled else 'Resume reminder' }}">
                 {% if r.is_enabled %}
@@ -123,7 +136,7 @@
             </button>
 
             <form action="{{ url_for('main.delete_reminder_api', reminder_id=r.id) }}" method="POST" style="display: inline;"
-                  onsubmit="return deleteReminderRow(event, {{ r.id }}, this);">
+                  onsubmit="return deleteReminderRow(event, '{{ r.id }}', this);">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="reminder-icon-btn danger" title="Delete reminder" aria-label="Delete reminder">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -203,6 +216,28 @@
                 <div class="reminder-group-empty">No campus event reminders scheduled.</div>
             {% endif %}
         </section>
+
+        <!-- Group 4: Triggered / Completed Reminders -->
+        <section class="reminder-group-card" aria-label="Completed and Triggered Reminders">
+            <div class="reminder-group-header">
+                <span style="color: #059669; display: inline-flex;" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                        <polyline points="22 4 12 14.01 9 11.01"/>
+                    </svg>
+                </span>
+                <span>Completed / Triggered Reminders</span>
+            </div>
+            {% if triggered_reminders %}
+                <div class="reminder-items-list">
+                    {% for entry in triggered_reminders %}
+                        {{ render_reminder_row(entry, '#ECFDF5', '#059669', 'notice') }}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="reminder-group-empty">No completed or triggered reminders yet.</div>
+            {% endif %}
+        </section>
     </div>
 {% else %}
     <!-- Empty State -->
@@ -233,6 +268,7 @@
             <form id="newReminderForm" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="next" value="{{ url_for('main.student_reminders_page') }}">
+                <input type="hidden" name="tz_offset_minutes" id="newReminderTzOffset" value="">
 
                 <div class="form-group">
                     <label for="reminderNoticeSelect" class="form-label">Select Notice *</label>
@@ -279,6 +315,37 @@
 </div>
 {% endif %}
 
+<!-- Edit Reminder Modal -->
+<div id="editReminderModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editReminderTitle">
+    <div class="modal-content" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 id="editReminderTitle" style="font-size: 1.1rem; font-weight: 700; color: var(--navy-deep);">Edit Scheduled Reminder</h3>
+            <button type="button" class="modal-close-btn" onclick="document.getElementById('editReminderModal').classList.remove('active')" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p id="editReminderNoticeLabel" style="font-size: 0.85rem; color: #475569; margin-bottom: 1rem;"></p>
+            <form id="editReminderForm">
+                <input type="hidden" id="editReminderId" value="">
+                <div class="form-group">
+                    <label for="editReminderDtInput" class="form-label">New Reminder Date &amp; Time *</label>
+                    <input type="datetime-local" id="editReminderDtInput" class="form-control" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="editReminderTypeSelect" class="form-label">Delivery Channel</label>
+                    <select id="editReminderTypeSelect" class="form-control">
+                        <option value="in_app">🔔 In-App Notification</option>
+                        <option value="email">📧 Institutional Email</option>
+                    </select>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.35rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('editReminderModal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
     (function () {
         const modal = document.getElementById("newReminderModal");
@@ -319,10 +386,74 @@
                     if (typeof showToast === "function") showToast("Please select a notice first.", "warning");
                     return;
                 }
+                const tzEl = document.getElementById("newReminderTzOffset");
+                if (tzEl) tzEl.value = String(new Date().getTimezoneOffset());
+                if ("Notification" in window && Notification.permission === "default") {
+                    Notification.requestPermission().catch(() => {});
+                }
                 form.action = `/notices/${noticeSelect.value}/reminder`;
             });
         }
+
+        // Render UTC reminder times clearly in student's local browser timezone
+        document.querySelectorAll(".nl-utc-dt").forEach((el) => {
+            const iso = el.getAttribute("data-utc-iso");
+            if (!iso) return;
+            const d = new Date(iso);
+            if (!isNaN(d.getTime())) {
+                el.textContent = d.toLocaleString(undefined, { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+            }
+        });
+
+        const editForm = document.getElementById("editReminderForm");
+        if (editForm) {
+            editForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const remId = document.getElementById("editReminderId").value;
+                const dtVal = document.getElementById("editReminderDtInput").value;
+                const typeVal = document.getElementById("editReminderTypeSelect").value;
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+                try {
+                    const resp = await fetch(`/api/reminders/${remId}/edit`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+                        body: JSON.stringify({
+                            custom_reminder_date: dtVal,
+                            reminder_type: typeVal,
+                            tz_offset_minutes: new Date().getTimezoneOffset()
+                        })
+                    });
+                    const resData = await resp.json();
+                    if (!resp.ok || !resData.success) {
+                        if (typeof showToast === "function") showToast(resData.error || "Could not update reminder.", "error");
+                        return;
+                    }
+                    window.location.reload();
+                } catch {
+                    if (typeof showToast === "function") showToast("Network error updating reminder.", "error");
+                }
+            });
+        }
     })();
+
+    function openEditReminderModal(remId, utcIso, remType, noticeTitle) {
+        const modal = document.getElementById("editReminderModal");
+        const idInput = document.getElementById("editReminderId");
+        const dtInput = document.getElementById("editReminderDtInput");
+        const typeSelect = document.getElementById("editReminderTypeSelect");
+        const labelEl = document.getElementById("editReminderNoticeLabel");
+        if (idInput) idInput.value = String(remId);
+        if (typeSelect) typeSelect.value = remType || "in_app";
+        if (labelEl) labelEl.textContent = "Notice: " + (noticeTitle || "");
+        if (dtInput && utcIso) {
+            const d = new Date(utcIso);
+            if (!isNaN(d.getTime())) {
+                const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+                dtInput.value = local.toISOString().slice(0, 16);
+            }
+        }
+        if (modal) modal.classList.add("active");
+    }
 
     async function toggleReminderState(reminderId, btnEl) {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";

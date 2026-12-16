@@ -35,6 +35,13 @@ class ReminderSetting(db.Model):
         default=TYPE_EMAIL
     )
     is_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    last_notified_at = db.Column(db.DateTime, nullable=True)
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=True,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
     # Composite index for querying pending reminders efficiently
     __table_args__ = (
@@ -62,7 +69,8 @@ class ReminderSetting(db.Model):
             "notice_title": self.notice.title if self.notice else None,
             "reminder_date": self.reminder_date.isoformat() if self.reminder_date else None,
             "reminder_type": self.reminder_type,
-            "is_enabled": self.is_enabled
+            "is_enabled": self.is_enabled,
+            "last_notified_at": self.last_notified_at.isoformat() if self.last_notified_at else None,
         }
 
     def __repr__(self) -> str:

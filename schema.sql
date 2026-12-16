@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('admin', 'student') NOT NULL DEFAULT 'student',
     student_id VARCHAR(50) NULL,
+    college_name VARCHAR(150) NULL,
     department VARCHAR(100) NULL,
     academic_year VARCHAR(50) NULL,
     phone VARCHAR(30) NULL,

@@ -28,14 +28,15 @@ MANIFEST
 
 # Virtual Environments
 .venv/
+.venv_old/
 venv/
 ENV/
 env/
 
 # Environment Variables
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Instance & Database files
 instance/

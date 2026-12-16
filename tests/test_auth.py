@@ -49,89 +49,148 @@ class AuthenticationSecurityTestCase(unittest.TestCase):
         self.app_context.pop()
 
     # -----------------------------------------------------------------------
-    # 1. Student Registration Tests
+    # 1. Restricted Public Registration & Admin-Controlled Student Creation
     # -----------------------------------------------------------------------
 
-    def test_valid_student_registration(self):
-        """Verify successful student registration, password hashing, and auto-login."""
-        response = self.client.post("/register", data={
-            "full_name": "Priya Sharma",
-            "email": "priya.sharma@college.edu",
-            "password": "SecurePassword123!",
-            "department": "Information Technology",
-            "academic_year": "2nd Year"
+    def _login_as_admin(self):
+        return self.client.post("/login/admin", data={
+            "email": "admin@college.edu",
+            "password": "AdminPassword123!"
         }, follow_redirects=False)
 
-        # Redirects to student dashboard upon registration
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/student/dashboard", response.headers["Location"])
+    def test_valid_student_registration(self):
+        """Verify student self-registration saves Pending Approval account with hashed password and blocks login until admin approves."""
+        resp = self.client.post("/register", data={
+            "full_name": "Priya Sharma",
+            "email": "priya.sharma@college.edu",
+            "phone": "+91 9876543210",
+            "password": "SecurePassword123!",
+            "college_name": "SJC Institute of Technology",
+        }, follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Pending Administrator Approval", resp.get_data(as_text=True))
 
-        # Verify user in database
         registered = User.query.filter_by(email="priya.sharma@college.edu").first()
         self.assertIsNotNone(registered)
         self.assertEqual(registered.full_name, "Priya Sharma")
+        self.assertEqual(registered.phone, "+91 9876543210")
+        self.assertEqual(registered.college_name, "SJC Institute of Technology")
         self.assertEqual(registered.role, User.ROLE_STUDENT)
-        self.assertEqual(registered.department, "Information Technology")
-
-        # Crucial security check: Password is NEVER plaintext
+        self.assertEqual(registered.approval_status, User.APPROVAL_PENDING)
+        self.assertFalse(registered.is_active)
         self.assertNotEqual(registered.password_hash, "SecurePassword123!")
         self.assertTrue(registered.password_hash.startswith("pbkdf2:sha256"))
         self.assertTrue(registered.check_password("SecurePassword123!"))
 
+        # Pending student cannot access dashboard via login
+        login_pending = self.client.post("/login/student", data={
+            "email": "priya.sharma@college.edu",
+            "password": "SecurePassword123!"
+        }, follow_redirects=False)
+        self.assertEqual(login_pending.status_code, 403)
+        self.assertIn("pending administrator approval", login_pending.get_data(as_text=True).lower())
+
+        # Admin approves student
+        self._login_as_admin()
+        approve_resp = self.client.post(
+            f"/admin/students/{registered.id}/approve",
+            data={},
+            follow_redirects=True,
+        )
+        self.assertEqual(approve_resp.status_code, 200)
+        self.client.get("/logout", follow_redirects=True)
+
+        # Now approved student can log in cleanly
+        login_ok = self.client.post("/login/student", data={
+            "email": "priya.sharma@college.edu",
+            "password": "SecurePassword123!"
+        }, follow_redirects=False)
+        self.assertEqual(login_ok.status_code, 302)
+        self.assertIn("/student/dashboard", login_ok.headers["Location"])
+
+    def test_valid_college_registration_form(self):
+        """Verify student registration enforces SJC Institute of Technology exclusively."""
+        bad_resp = self.client.post("/register", data={
+            "full_name": "Ananya Verma",
+            "email": "ananya.other@college.edu",
+            "phone": "9876501235",
+            "password": "StrongPassword123!",
+            "college_name": "RV College of Engineering"
+        }, follow_redirects=True)
+        self.assertEqual(bad_resp.status_code, 400)
+        self.assertIsNone(User.query.filter_by(email="ananya.other@college.edu").first())
+
+        ok_resp = self.client.post("/register", data={
+            "full_name": "Ananya Verma",
+            "email": "ananya.verma@sjcit.ac.in",
+            "phone": "9876501234",
+            "password": "StrongPassword123!",
+            "college_name": "SJC Institute of Technology"
+        }, follow_redirects=True)
+        self.assertEqual(ok_resp.status_code, 200)
+
+        registered = User.query.filter_by(email="ananya.verma@sjcit.ac.in").first()
+        self.assertIsNotNone(registered)
+        self.assertEqual(registered.full_name, "Ananya Verma")
+        self.assertEqual(registered.phone, "+91 9876501234")
+        self.assertEqual(registered.college_name, "SJC Institute of Technology")
+        self.assertEqual(registered.approval_status, User.APPROVAL_PENDING)
+        self.assertTrue(registered.check_password("StrongPassword123!"))
+
     def test_duplicate_email_registration_rejected(self):
-        """Verify that registering with an existing email is rejected with error feedback."""
+        """Verify duplicate email is rejected on student registration and admin student creation."""
         initial_count = User.query.count()
 
-        # Attempt to register with student@college.edu (already exists)
-        response = self.client.post("/register", data={
-            "full_name": "Duplicate Attempt",
+        reg_dup = self.client.post("/register", data={
+            "full_name": "Duplicate Self Reg",
             "email": "student@college.edu",
+            "phone": "9876543211",
             "password": "NewPassword123!",
-            "department": "Computer Science",
-            "academic_year": "1st Year"
+            "college_name": "SJC Institute of Technology",
         }, follow_redirects=True)
-
-        # Rejection with error status and flash message
-        self.assertIn(response.status_code, (400, 409))
-        html = response.get_data(as_text=True)
-        self.assertIn("already exists", html)
-
-        # Verify no duplicate user was added to database
+        self.assertEqual(reg_dup.status_code, 409)
+        self.assertIn("already exists", reg_dup.get_data(as_text=True))
         self.assertEqual(User.query.count(), initial_count)
 
     def test_invalid_registration_data_validation(self):
-        """Verify backend validation blocks invalid emails, short passwords, and empty names."""
-        # Short password (< 6 chars)
-        resp1 = self.client.post("/register", data={
+        """Verify backend validation blocks invalid emails, short passwords, empty names, bad phones, and other colleges."""
+        self._login_as_admin()
+
+        resp1 = self.client.post("/admin/students/create", data={
             "full_name": "John Doe",
             "email": "john@college.edu",
-            "password": "123",
-            "department": "Mechanical",
-            "academic_year": "1st Year"
-        })
-        self.assertEqual(resp1.status_code, 400)
+            "phone": "9876543212",
+            "temp_password": "123",
+            "college_name": "SJC Institute of Technology",
+        }, follow_redirects=True)
         self.assertIn("at least 6 characters", resp1.get_data(as_text=True))
 
-        # Invalid email format
-        resp2 = self.client.post("/register", data={
+        resp2 = self.client.post("/admin/students/create", data={
             "full_name": "John Doe",
             "email": "invalid-email-string",
-            "password": "ValidPassword123!",
-            "department": "Mechanical",
-            "academic_year": "1st Year"
-        })
-        self.assertEqual(resp2.status_code, 400)
+            "phone": "9876543212",
+            "temp_password": "ValidPassword123!",
+            "college_name": "SJC Institute of Technology",
+        }, follow_redirects=True)
         self.assertIn("valid email address", resp2.get_data(as_text=True))
 
-        # Empty name
-        resp3 = self.client.post("/register", data={
+        resp3 = self.client.post("/admin/students/create", data={
             "full_name": "",
             "email": "john2@college.edu",
-            "password": "ValidPassword123!",
-            "department": "Mechanical",
-            "academic_year": "1st Year"
-        })
-        self.assertEqual(resp3.status_code, 400)
+            "phone": "9876543212",
+            "temp_password": "ValidPassword123!",
+            "college_name": "SJC Institute of Technology",
+        }, follow_redirects=True)
+        self.assertIn("between 2 and 120 characters", resp3.get_data(as_text=True))
+
+        resp4 = self.client.post("/admin/students/create", data={
+            "full_name": "John Doe",
+            "email": "john3@college.edu",
+            "phone": "12345",
+            "temp_password": "ValidPassword123!",
+            "college_name": "SJC Institute of Technology",
+        }, follow_redirects=True)
+        self.assertIn("Indian mobile number", resp4.get_data(as_text=True))
 
     # -----------------------------------------------------------------------
     # 2. Login Tests (Student & Admin)

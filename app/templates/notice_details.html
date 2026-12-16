@@ -172,15 +172,6 @@
                         <span>⏰</span> Set Deadline Reminder
                     </button>
 
-                    {% if notice.deadline or notice.event_date %}
-                        <a href="{{ url_for('main.export_notice_ics', notice_id=notice.id) }}" 
-                           class="btn btn-secondary" 
-                           download="notice_{{ notice.id }}_calendar.ics" 
-                           style="width: 100%; justify-content: center; padding: 0.75rem; text-decoration: none;">
-                            <span>📅</span> Add to Calendar (.ics)
-                        </a>
-                    {% endif %}
-
                     <button type="button" class="btn btn-secondary" onclick="shareNotice('{{ notice.title }}')" style="width: 100%; justify-content: center; padding: 0.75rem;">
                         <span>🔗</span> Share Notice Link
                     </button>
@@ -276,8 +267,9 @@
             <button type="button" id="closeReminderModalBtn" style="background: transparent; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text-muted);">&times;</button>
         </div>
         <div class="modal-body">
-            <form action="{{ url_for('main.create_reminder_action', notice_id=notice.id) }}" method="POST">
+            <form action="{{ url_for('main.create_reminder_action', notice_id=notice.id) }}" method="POST" id="noticeReminderModalForm">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="tz_offset_minutes" id="noticeDetailsTzOffset" value="">
                 
                 <div class="form-group" style="margin-bottom: 1.25rem;">
                     <label class="form-label" style="font-weight: 600;">When would you like to be reminded?</label>
@@ -331,6 +323,20 @@ function toggleNoticeDetailsCustomDate(show) {
     if (group) group.style.display = show ? 'block' : 'none';
     if (input) input.required = show;
 }
+document.addEventListener('DOMContentLoaded', function () {
+    const tzEl = document.getElementById('noticeDetailsTzOffset');
+    if (tzEl) tzEl.value = String(new Date().getTimezoneOffset());
+
+    const remForm = document.getElementById('noticeReminderModalForm');
+    if (remForm) {
+        remForm.addEventListener('submit', function () {
+            if (tzEl) tzEl.value = String(new Date().getTimezoneOffset());
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+        });
+    }
+});
 </script>
     </div>
 </div>

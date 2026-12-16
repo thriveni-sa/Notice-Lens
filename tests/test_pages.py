@@ -112,16 +112,37 @@ class FrontendPagesTestCase(unittest.TestCase):
         self.assertIn("/admin/dashboard", resp_admin.headers["Location"])
 
     def test_page_3_registration_page(self):
-        """Verify Page 3: Registration Page renders with department and year selects."""
+        """Verify Page 3: /register renders student registration form exclusively for SJCIT."""
         response = self.client.get("/register")
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
         self.assertIn("Create Student Account", html)
         self.assertIn('name="full_name"', html)
         self.assertIn('name="email"', html)
-        self.assertIn('name="department"', html)
-        self.assertIn('name="academic_year"', html)
-        self.assertIn("Complete Registration", html)
+        self.assertIn('name="phone"', html)
+        self.assertIn('name="password"', html)
+        self.assertIn("SJC Institute of Technology", html)
+        self.assertNotIn("RV College of Engineering", html)
+        self.assertNotIn('name="invite_code"', html)
+        self.assertIn("Pending Approval", html)
+        self.assertIn("Continue with Google", html)
+        self.assertIn("Terms of Service", html)
+        self.assertIn("Privacy Policy", html)
+        self.assertIn("Login", html)
+
+    def test_public_legal_and_google_placeholder_routes(self):
+        """Verify Terms, Privacy, and Google OAuth missing-credential disclosure work cleanly."""
+        terms_resp = self.client.get("/terms")
+        self.assertEqual(terms_resp.status_code, 200)
+        self.assertIn("Terms of Service", terms_resp.get_data(as_text=True))
+
+        privacy_resp = self.client.get("/privacy")
+        self.assertEqual(privacy_resp.status_code, 200)
+        self.assertIn("Privacy Policy", privacy_resp.get_data(as_text=True))
+
+        google_resp = self.client.get("/auth/google", follow_redirects=True)
+        self.assertEqual(google_resp.status_code, 200)
+        self.assertIn("GOOGLE_CLIENT_ID", google_resp.get_data(as_text=True))
 
     def test_page_4_student_dashboard(self):
         """Verify Page 4: Student Dashboard renders welcome, metrics, notices, and search."""
@@ -189,6 +210,98 @@ class FrontendPagesTestCase(unittest.TestCase):
         data2 = resp2.get_json()
         self.assertTrue(data2["success"])
         self.assertFalse(data2["saved"])
+
+    def test_admin_dashboard_audit_layout_and_sidebar(self):
+        """Verify Admin Dashboard shows only 3 cards, removes Category Management & Settings sidebar, and suppresses login popup."""
+        resp = self.client.post("/login/admin", data={
+            "email": "admin@college.edu",
+            "password": "AdminPassword123!"
+        }, follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+
+        # No login flash popup
+        self.assertNotIn("dash-flash-container", html)
+        # Exactly 3 main dashboard cards
+        self.assertIn("Upload New Notice", html)
+        self.assertIn("Notice Analytics", html)
+        self.assertIn("Recent Uploads", html)
+        self.assertNotIn("Category Management", html)
+
+        # Sidebar must not contain Settings link below Manage Notices
+        sidebar_segment = html.split('<nav class="sidebar-nav">')[1].split("</nav>")[0]
+        self.assertIn("Dashboard", sidebar_segment)
+        self.assertIn("All Notices", sidebar_segment)
+        self.assertIn("Manage Notices", sidebar_segment)
+        self.assertNotIn("Settings", sidebar_segment)
+
+    def test_student_portal_entry_and_dashboard_audit(self):
+        """Verify Student Portal entry page, Admin Login Back-to-Home nav, branding without Campus badge, and clean dashboard."""
+        portal_resp = self.client.get("/login/student")
+        self.assertEqual(portal_resp.status_code, 200)
+        portal_html = portal_resp.get_data(as_text=True)
+        self.assertIn("Enter Student Portal", portal_html)
+        self.assertIn("Back to Home", portal_html)
+        self.assertNotIn('<nav class="nav-links">', portal_html)
+        self.assertNotIn("Register Account", portal_html)
+        self.assertNotIn("Sign In", portal_html)
+        self.assertNotIn("Admin Dashboard", portal_html)
+        self.assertNotIn('<span class="badge badge-primary">Campus</span>', portal_html)
+
+        admin_login_resp = self.client.get("/login/admin")
+        self.assertEqual(admin_login_resp.status_code, 200)
+        admin_login_html = admin_login_resp.get_data(as_text=True)
+        self.assertIn("Back to Home", admin_login_html)
+        self.assertNotIn('<nav class="nav-links">', admin_login_html)
+        self.assertNotIn("Student Portal", admin_login_html)
+        self.assertNotIn("Sign In", admin_login_html)
+        self.assertNotIn("Register", admin_login_html)
+        self.assertNotIn('<span class="badge badge-primary">Campus</span>', admin_login_html)
+
+        # Login directly to Student Dashboard without popup message
+        login_resp = self.client.post("/login/student", data={
+            "email": "student@college.edu",
+            "password": "StudentPassword123!"
+        }, follow_redirects=True)
+        self.assertEqual(login_resp.status_code, 200)
+        dash_html = login_resp.get_data(as_text=True)
+        self.assertNotIn("dash-flash-container", dash_html)
+        self.assertNotIn("Academic Calendar", dash_html)
+        self.assertNotIn("/student/calendar", dash_html)
+        self.assertNotIn("dash-stats-grid-4", dash_html)
+        self.assertIn("dash-stats-grid-3", dash_html)
+        self.assertNotIn("Admin Dashboard", dash_html)
+
+        # Notice details page when logged in as student does not show Student Portal / Admin Dashboard nav links or Campus badge
+        details_html = self.client.get(f"/notices/{self.notice.id}").get_data(as_text=True)
+        self.assertNotIn('<span class="badge badge-primary">Campus</span>', details_html)
+        nav_segment = details_html.split('<nav class="nav-links">')[1].split("</nav>")[0]
+        self.assertNotIn("Student Portal", nav_segment)
+        self.assertNotIn("Admin Dashboard", nav_segment)
+
+    def test_student_profile_email_and_removed_sections(self):
+        """Verify Student Profile has dedicated Student Email field and removes Quick Actions & Logout."""
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = self.student.id
+            sess["user_role"] = self.student.role
+
+        prof_resp = self.client.get("/student/profile")
+        self.assertEqual(prof_resp.status_code, 200)
+        html = prof_resp.get_data(as_text=True)
+
+        self.assertIn("Student Email Address", html)
+        self.assertIn('id="studentEmailField"', html)
+        self.assertNotIn("Quick Actions", html)
+        profile_cards = html.split("profile-cards-grid-2")[1].split("editProfileModal")[0]
+        self.assertNotIn("Logout", profile_cards)
+
+        # Test updating student email via dedicated endpoint
+        upd_resp = self.client.post("/student/profile/email", data={
+            "email": "updated.student@sjcit.ac.in"
+        }, follow_redirects=True)
+        self.assertEqual(upd_resp.status_code, 200)
+        upd_html = upd_resp.get_data(as_text=True)
+        self.assertIn("updated.student@sjcit.ac.in", upd_html)
 
 
 if __name__ == "__main__":
