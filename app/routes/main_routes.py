@@ -328,7 +328,7 @@ def handle_register():
         ), 400
 
     if is_supabase_backend_enabled():
-        confirm_url = url_for("main.auth_confirm_callback", _external=True)
+        confirm_url = _external_url("main.auth_confirm_callback")
         ok, sb_err, _, sb_status = register_student_account(
             cleaned,
             email_redirect_to=confirm_url,
@@ -457,6 +457,19 @@ def force_change_password_page():
     return render_template("force_change_password.html", active_page="force_password")
 
 
+def _external_url(endpoint: str, **values) -> str:
+    """Build an external URL honoring APP_BASE_URL when configured, else reverse-proxy url_for."""
+    rel_path = url_for(endpoint, _external=False, **values)
+    base = (
+        os.getenv("APP_BASE_URL")
+        or current_app.config.get("APP_BASE_URL")
+        or ""
+    ).strip().rstrip("/")
+    if base:
+        return f"{base}{rel_path}"
+    return url_for(endpoint, _external=True, **values)
+
+
 def _get_google_oauth_config() -> tuple[Optional[str], Optional[str], str]:
     """Return configured Google OAuth 2.0 client_id, client_secret, and callback URL."""
     client_id = (os.getenv("GOOGLE_CLIENT_ID") or current_app.config.get("GOOGLE_CLIENT_ID") or "").strip() or None
@@ -464,7 +477,7 @@ def _get_google_oauth_config() -> tuple[Optional[str], Optional[str], str]:
     redirect_uri = (
         os.getenv("GOOGLE_REDIRECT_URI")
         or current_app.config.get("GOOGLE_REDIRECT_URI")
-        or url_for("main.google_oauth_callback", _external=True)
+        or _external_url("main.google_oauth_callback")
     )
     return client_id, client_secret, redirect_uri
 
@@ -667,7 +680,7 @@ def forgot_password_action():
         return redirect(url_for("main.login_page"))
 
     if is_supabase_backend_enabled():
-        redirect_to = url_for("main.auth_confirm_callback", next="/reset-password", _external=True)
+        redirect_to = _external_url("main.auth_confirm_callback", next="/reset-password")
         ok, err_msg = send_password_reset(email, redirect_to=redirect_to)
         if not ok:
             flash(err_msg or "Unable to process password reset right now.", "danger")
@@ -1305,7 +1318,7 @@ def admin_create_student_action():
         if not ok:
             flash(err or "Unable to create student account.", "danger")
             return redirect(url_for("main.admin_students_page", add=1))
-        login_url = url_for("main.student_login_page", _external=True)
+        login_url = _external_url("main.student_login_page")
         sent_ok, smtp_ready = send_student_welcome_email(email, full_name, temp_password, login_url)
         if sent_ok:
             flash(
@@ -1378,7 +1391,7 @@ def admin_create_student_action():
         flash("Unable to create student account due to a database error.", "danger")
         return redirect(url_for("main.admin_students_page", add=1))
 
-    login_url = url_for("main.student_login_page", _external=True)
+    login_url = _external_url("main.student_login_page")
     sent_ok, smtp_ready = send_student_welcome_email(email, full_name, temp_password, login_url)
     if sent_ok:
         flash(
@@ -1519,7 +1532,7 @@ def admin_approve_student_action(student_id: str):
             flash(err or "Unable to approve student registration.", "danger")
             return redirect(url_for("main.admin_students_page"))
         if issued_temp_pw and prof:
-            login_url = url_for("main.student_login_page", _external=True)
+            login_url = _external_url("main.student_login_page")
             sent_ok, smtp_ready = send_student_welcome_email(prof["email"], prof["full_name"], temp_password, login_url)
             if sent_ok:
                 flash(f"Approved {prof['full_name']} ({prof['email']}) with a temporary password and sent credentials via email.", "success")
@@ -1557,7 +1570,7 @@ def admin_approve_student_action(student_id: str):
         return redirect(url_for("main.admin_students_page"))
 
     if issued_temp_pw:
-        login_url = url_for("main.student_login_page", _external=True)
+        login_url = _external_url("main.student_login_page")
         sent_ok, smtp_ready = send_student_welcome_email(student.email, student.full_name, temp_password, login_url)
         if sent_ok:
             flash(

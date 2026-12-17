@@ -55,11 +55,15 @@ Plans:
 - [x] 04-02: Build `app/services/supabase_students.py`, wire `/admin/students*` CRUD/approve/reject/suspend/reactivate/details/CSV import, and update `app/templates/admin_students.html`.
 - [x] 04-03: Build `app/services/supabase_portal.py`, wire Student Portal bookmarks/reminders/notifications/profiles/avatars, quote template UUID handlers, and pass 30 security/RLS/functional tests.
 
-### Phase 5: Full End-to-End Verification, Security Audit & Deliverables
-**Goal**: Verify all 13 required functional, persistence, and security/RLS scenarios against live Supabase and automated test suites, and finalize documentation.
+### Phase 5: Vercel Deployment Preparation & Final Verification
+**Goal**: Configure NoticeLens for native Vercel Python 3.13 / Flask serverless deployment (`index.py`, `vercel.json`, `pyproject.toml`, `public/` CDN static mirror, `ProxyFix`, HTTPS cookies, `/tmp` upload handling, clean `requirements.txt`, `.vercelignore`, complete `.env.example`) and pass full verification suites.
 **Depends on**: Phase 4
 **Requirements**: [REQ-13]
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [x] 05-01: Update `config.py`, `app/__init__.py` (`ProxyFix`, HTTPS cookie defaults, `/tmp` uploads, Supabase DB skip), and `app/routes/main_routes.py` (`_external_url` with `APP_BASE_URL`).
+- [x] 05-02: Add root `index.py`, `pyproject.toml`, `.python-version`, `vercel.json`, `.vercelignore`, clean `requirements.txt` / `requirements-dev.txt`, `public/` static mirror, `.env.example`, and pass `tests/test_vercel_deployment.py` + regression suites.
 
 ## Progress
 
@@ -69,4 +73,4 @@ Plans:
 | 2. Supabase Authentication, Sessions & RBAC | 2/2 | Complete | 2026-12-16 |
 | 3. Notice Lifecycle, Private Storage & OCR Migration | 2/2 | Complete | 2026-12-16 |
 | 4. Student Portal, Bookmarks, Reminders, Notifications & Admin Student Management | 3/3 | Complete | 2026-12-16 |
-| 5. Full End-to-End Verification, Security Audit & Deliverables | 0/? | Not started | - |
+| 5. Vercel Deployment Preparation & Final Verification | 2/2 | Complete | 2026-12-16 |

@@ -1,9 +1,12 @@
 import os
 import logging
+import tempfile
+from pathlib import Path
 from flask import Flask, jsonify, request, session, g, render_template, abort
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError, OperationalError
-from config import config
+from werkzeug.middleware.proxy_fix import ProxyFix
+from config import config, is_vercel_runtime
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -27,8 +30,31 @@ def create_app(config_name=None):
     if not app.config.get("SQLALCHEMY_DATABASE_URI") and hasattr(cfg, "SQLALCHEMY_DATABASE_URI"):
         app.config["SQLALCHEMY_DATABASE_URI"] = cfg.SQLALCHEMY_DATABASE_URI
 
-    # Ensure upload directory exists
-    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    # Dynamic serverless / runtime env resolution (preserves TestingConfig isolation)
+    if not app.config.get("TESTING"):
+        if os.getenv("APP_BASE_URL") is not None:
+            app.config["APP_BASE_URL"] = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+        if os.getenv("USE_SUPABASE_BACKEND") is not None:
+            app.config["USE_SUPABASE_BACKEND"] = os.getenv("USE_SUPABASE_BACKEND", "False").strip().lower() in ("true", "1", "yes")
+        if is_vercel_runtime():
+            if not os.getenv("UPLOAD_FOLDER"):
+                app.config["UPLOAD_FOLDER"] = str(Path(tempfile.gettempdir()) / "noticelens_uploads")
+            if os.getenv("SESSION_COOKIE_SECURE") is None:
+                app.config["SESSION_COOKIE_SECURE"] = True
+            app.config["PREFERRED_URL_SCHEME"] = "https"
+            if app.config.get("USE_SUPABASE_BACKEND"):
+                app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{Path(tempfile.gettempdir()) / 'noticelens_supabase_unused.db'}"
+
+    # Ensure upload directory exists (with read-only filesystem fallback to temp dir)
+    try:
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    except OSError:
+        fallback_uploads = str(Path(tempfile.gettempdir()) / "noticelens_uploads")
+        os.makedirs(fallback_uploads, exist_ok=True)
+        app.config["UPLOAD_FOLDER"] = fallback_uploads
+
+    # Respect Vercel / reverse-proxy headers (HTTPS scheme, host, client IP)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
 
     # Initialize extensions
     db.init_app(app)
@@ -54,6 +80,9 @@ def create_app(config_name=None):
 
 def _ensure_user_profile_columns(app: Flask) -> None:
     """Idempotently add optional profile columns to existing users tables without data loss."""
+    if app.config.get("USE_SUPABASE_BACKEND"):
+        return
+
     from sqlalchemy import inspect, text
 
     try:

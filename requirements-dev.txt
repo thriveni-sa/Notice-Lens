@@ -1,0 +1,5 @@
+# Local Development & Standalone WSGI Runners (not installed on Vercel)
+-r requirements.txt
+
+waitress>=3.0.0
+gunicorn>=21.0.0; sys_platform != 'win32'

@@ -1,0 +1,37 @@
+# Secrets & local environment files (NEVER deploy .env)
+.env
+.env.*
+!.env.example
+
+# Version control & planning metadata
+.git/
+.gitignore
+.planning/
+
+# Virtual environments & Python caches
+.venv/
+.venv_old/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Local databases, temporary uploads & dev tooling
+instance/
+uploads/*
+!uploads/.gitkeep
+*.db
+*.sqlite
+*.sqlite3
+tests/
+dev.py
+Makefile
+make.bat
+schema.sql
+requirements-dev.txt
+*.log
+.DS_Store
+Thumbs.db

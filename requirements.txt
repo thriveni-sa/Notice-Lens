@@ -1,9 +1,9 @@
 # Core Web Framework
-Flask>=3.0.0
+Flask>=3.1.0,<4.0
 python-dotenv>=1.0.1
-Werkzeug>=3.0.1
+Werkzeug>=3.1.0
 
-# Database & ORM (MySQL Integration)
+# Database & ORM Compatibility
 Flask-SQLAlchemy>=3.1.1
 PyMySQL>=1.1.0
 cryptography>=42.0.0
@@ -13,12 +13,6 @@ Pillow>=10.0.0
 pytesseract>=0.3.10
 pypdf>=4.0.0
 
-# Utilities & Development
+# HTTP Client & Supabase Cloud Backend (Auth, PostgREST, Storage)
 requests>=2.31.0
-
-# Supabase Cloud Backend (Auth, PostgREST, Storage)
 supabase>=2.10.0
-
-# Production WSGI Servers
-waitress>=3.0.0
-gunicorn>=21.0.0; sys_platform != 'win32'

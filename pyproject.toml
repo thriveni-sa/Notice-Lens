@@ -1,0 +1,5 @@
+[project]
+name = "noticelens"
+version = "1.0.0"
+description = "NoticeLens - Private College Notice Intelligence Platform"
+requires-python = "==3.13.*"
