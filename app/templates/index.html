@@ -31,6 +31,8 @@
     <div class="nl-hero-actions">
         {% if current_user and current_user.is_student %}
             <a href="{{ url_for('main.student_dashboard') }}" class="nl-btn-hero-primary">
+        {% elif current_user and current_user.is_faculty %}
+            <a href="{{ url_for('main.faculty_dashboard') }}" class="nl-btn-hero-primary">
         {% else %}
             <a href="{{ url_for('main.student_login_page') }}" class="nl-btn-hero-primary">
         {% endif %}

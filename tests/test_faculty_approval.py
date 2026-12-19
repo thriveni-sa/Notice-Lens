@@ -110,6 +110,17 @@ class FacultyAndApprovalWorkflowTests(unittest.TestCase):
         fac_login = self._login("kavitha@sjcit.ac.in", "TempPassword123!")
         self.assertEqual(fac_login.status_code, 302)
         self.assertIn("/faculty/dashboard", fac_login.headers["Location"])
+        self._logout()
+
+        # Shared /login/student page redirects faculty -> /faculty/dashboard and student -> /student/dashboard
+        shared_fac = self._login("kavitha@sjcit.ac.in", "TempPassword123!", path="/login/student")
+        self.assertEqual(shared_fac.status_code, 302)
+        self.assertIn("/faculty/dashboard", shared_fac.headers["Location"])
+        self._logout()
+
+        shared_stu = self._login("student@sjcit.ac.in", "StudentPassword123!", path="/login/student")
+        self.assertEqual(shared_stu.status_code, 302)
+        self.assertIn("/student/dashboard", shared_stu.headers["Location"])
 
         # Admin deletes faculty
         self._logout()

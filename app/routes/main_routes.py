@@ -259,17 +259,19 @@ def handle_login():
 
 @main_bp.route("/login/student", methods=["GET", "POST"])
 def student_login_page():
-    """Dedicated Student Portal Login."""
+    """Shared Student & Faculty Portal Login — redirects automatically by authenticated role."""
     if request.method == "POST":
-        return _process_login(target_role="student", template_name="login_student.html")
+        return _process_login(target_role=None, template_name="login_student.html")
 
     if getattr(g, "current_user", None):
         if g.current_user.is_admin:
             return redirect(url_for("main.admin_dashboard"))
+        if g.current_user.is_faculty:
+            return redirect(url_for("main.faculty_dashboard"))
         return redirect(url_for("main.student_dashboard"))
 
     next_url = request.args.get("next", "")
-    return render_template("login_student.html", active_page="login_student", next_url=next_url, target_role="student")
+    return render_template("login_student.html", active_page="login_student", next_url=next_url, target_role=None)
 
 
 @main_bp.route("/login/admin", methods=["GET", "POST"])
