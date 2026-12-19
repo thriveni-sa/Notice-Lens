@@ -96,13 +96,18 @@ def index():
         current_user = getattr(g, "current_user", None)
         tok = _current_access_token()
         if current_user and tok:
-            recent_notices = supabase_notices.list_notices(access_token=tok, status="published", limit=6)
+            recent_notices = supabase_notices.list_notices(access_token=tok, status="published", approval_status="approved", limit=6)
             categories = supabase_notices.list_categories(access_token=tok)
         else:
             recent_notices = []
             categories = []
     else:
-        recent_notices = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).order_by(Notice.created_at.desc()).limit(6).all()
+        recent_notices = (
+            Notice.query.filter_by(status=Notice.STATUS_PUBLISHED, approval_status=Notice.APPROVAL_APPROVED)
+            .order_by(Notice.created_at.desc())
+            .limit(6)
+            .all()
+        )
         categories = Category.query.all()
     return render_template(
         "index.html",
@@ -858,7 +863,7 @@ def student_dashboard():
             sort_by=sort_by,
             status="published",
         )
-        all_published = supabase_notices.list_notices(access_token=access_token, status="published")
+        all_published = supabase_notices.list_notices(access_token=access_token, status="published", approval_status="approved")
         filtered_ids = {n.id for n in filtered_notices}
         pool_for_deadlines = filtered_notices if has_active_filters else all_published
         upcoming_deadlines_query = sorted(
@@ -896,7 +901,7 @@ def student_dashboard():
             sort_by=sort_by,
             status=Notice.STATUS_PUBLISHED
         )
-        all_published = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).all()
+        all_published = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED, approval_status=Notice.APPROVAL_APPROVED).all()
         filtered_ids = {n.id for n in filtered_notices}
 
         # Automatically evaluate pending reminders & approaching deadline alerts
@@ -2152,7 +2157,7 @@ def student_profile_page():
     if is_supabase_backend_enabled():
         tok = _current_access_token()
         categories = supabase_notices.list_categories(access_token=tok)
-        pub_count = len(supabase_notices.list_notices(access_token=tok, status="published"))
+        pub_count = len(supabase_notices.list_notices(access_token=tok, status="published", approval_status="approved"))
         saved_count = len(supabase_portal.list_saved_notices(tok, student.id, published_only=True))
         rem_count = len([r for r in supabase_portal.list_student_reminders(tok, student.id, enabled_only=True, published_only=True)])
         quick_stats = {
@@ -2164,7 +2169,7 @@ def student_profile_page():
         categories = Category.query.order_by(Category.category_name.asc()).all()
 
         quick_stats = {
-            "total_notices": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).count(),
+            "total_notices": Notice.query.filter_by(status=Notice.STATUS_PUBLISHED, approval_status=Notice.APPROVAL_APPROVED).count(),
             "saved_notices": (
                 SavedNotice.query
                 .join(Notice, SavedNotice.notice_id == Notice.id)
@@ -5017,7 +5022,7 @@ def admin_create_faculty_action():
             form_data=request.form,
             ip_address=request.remote_addr,
         )
-        if not ok:
+        if not ok or not fac:
             flash(err or "Unable to create faculty account.", "danger")
             return redirect(url_for("main.admin_faculty_page", add=1))
         flash(
