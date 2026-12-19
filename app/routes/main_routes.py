@@ -435,8 +435,23 @@ def force_change_password_page():
             if not ok:
                 flash(err_msg or "Unable to update password. Please try again.", "danger")
                 return render_template("force_change_password.html", active_page="force_password"), 500
-            flash("Your password has been updated! Welcome to your SJC Institute of Technology portal.", "success")
-            return redirect(url_for("main.admin_dashboard" if user.is_admin else "main.student_dashboard"))
+            # Re-authenticate after Supabase password change so session holds fresh JWT tokens.
+            refreshed_user, new_access, new_refresh, _, _ = authenticate_with_supabase(
+                identifier=user.email,
+                password=new_pw,
+                target_role=user.role,
+                ip_address=request.remote_addr,
+            )
+            if refreshed_user and new_access:
+                _establish_flask_session(refreshed_user, access_token=new_access, refresh_token=new_refresh)
+                flash("Your password has been updated! Welcome to your SJC Institute of Technology portal.", "success")
+                return redirect(url_for("main.admin_dashboard" if refreshed_user.is_admin else "main.student_dashboard"))
+            csrf_token = session.get("_csrf_token")
+            session.clear()
+            if csrf_token:
+                session["_csrf_token"] = csrf_token
+            flash("Your password has been updated! Please sign in with your new password.", "success")
+            return redirect(url_for("main.admin_login_page" if user.is_admin else "main.student_login_page"))
 
         if user.check_password(new_pw):
             flash("Please choose a new password that differs from your temporary password.", "danger")

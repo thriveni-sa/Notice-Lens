@@ -372,6 +372,26 @@ class AuthenticationSecurityTestCase(unittest.TestCase):
             }, follow_redirects=False)
             self.assertEqual(resp_ok.status_code, 302)
 
+    def test_csrf_preserved_when_stale_auth_session_cleared(self):
+        """Stale/revoked user sessions cleared in before_request must not break a valid CSRF token on login."""
+        self.app.config["CSRF_ENABLED"] = True
+        self.app.config["WTF_CSRF_ENABLED"] = True
+
+        with self.client as c:
+            c.get("/login")
+            with c.session_transaction() as sess:
+                token = sess.get("_csrf_token")
+                self.assertTrue(token)
+                # Simulate an invalidated/deleted auth session carried over in the cookie
+                sess["user_id"] = 999999
+
+            resp = c.post("/login", data={
+                "email": "student@college.edu",
+                "password": "StudentPassword123!",
+                "csrf_token": token,
+            }, follow_redirects=False)
+            self.assertEqual(resp.status_code, 302)
+
 
 if __name__ == "__main__":
     unittest.main()

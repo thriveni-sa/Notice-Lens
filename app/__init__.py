@@ -147,6 +147,13 @@ def register_security_hooks(app: Flask):
         from flask import redirect, url_for
         from app.services.supabase_client import is_supabase_backend_enabled
 
+        def _clear_auth_preserving_csrf():
+            """Clear authenticated user identity without wiping _csrf_token mid-request."""
+            csrf_token = session.get("_csrf_token")
+            session.clear()
+            if csrf_token:
+                session["_csrf_token"] = csrf_token
+
         if is_supabase_backend_enabled():
             from app.services.supabase_auth import resolve_authenticated_profile
 
@@ -159,7 +166,7 @@ def register_security_hooks(app: Flask):
 
             user_proxy, active_access, active_refresh = resolve_authenticated_profile(sb_access, sb_refresh)
             if user_proxy is None or not active_access:
-                session.clear()
+                _clear_auth_preserving_csrf()
                 g.current_user = None
                 g.supabase_access_token = None
                 return
@@ -186,7 +193,7 @@ def register_security_hooks(app: Flask):
                 or getattr(g.current_user, "approval_status", User.APPROVAL_APPROVED) != User.APPROVAL_APPROVED
             ):
                 # User removed, deactivated, or unapproved by admin; terminate session immediately
-                session.clear()
+                _clear_auth_preserving_csrf()
                 g.current_user = None
                 return
 
