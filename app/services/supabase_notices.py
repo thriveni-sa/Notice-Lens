@@ -502,7 +502,7 @@ def _notice_select_clause(access_token: Optional[str], include_uploader: bool = 
     if not access_token:
         return "*, category:categories(*)"
     if include_uploader:
-        return "*, category:categories(*), documents:notice_documents(*), uploader:profiles(id, full_name, role)"
+        return "*, category:categories(*), documents:notice_documents(*), uploader:profiles!notices_uploaded_by_fkey(id, full_name, role)"
     return "*, category:categories(*), documents:notice_documents(*)"
 
 

@@ -254,6 +254,10 @@ class FacultyAndApprovalWorkflowTests(unittest.TestCase):
         ):
             self.assertIn(expected, sql)
 
+        # Ensure PostgREST uploader embed is disambiguated against reviewed_by FK (prevents PGRST201 500)
+        notices_svc = (BASE_DIR / "app" / "services" / "supabase_notices.py").read_text(encoding="utf-8")
+        self.assertIn("uploader:profiles!notices_uploaded_by_fkey(id, full_name, role)", notices_svc)
+
 
 if __name__ == "__main__":
     unittest.main()
