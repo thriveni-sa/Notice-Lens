@@ -1,0 +1,157 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Faculty Management – NoticeLens Admin{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-welcome-banner">
+    <div class="banner-left">
+        <h1 class="banner-heading">Faculty Management</h1>
+        <p class="banner-sub">Create, edit, activate, deactivate, and manage teacher accounts permitted to submit notices for approval.</p>
+    </div>
+    <div class="banner-right" style="display:flex;align-items:center;gap:0.75rem;">
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('addFacultyCard').scrollIntoView({behavior:'smooth'});">
+            + Add Faculty
+        </button>
+    </div>
+</div>
+
+<!-- Stats Row -->
+<div class="dash-stats-grid-3" style="margin-bottom: 1.5rem;">
+    <div class="stat-card">
+        <div class="stat-icon-box" style="background:#E6F0FF;color:#2563EB;">👥</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.total }}</div>
+            <div class="stat-label">Total Faculty</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon-box" style="background:#DCFCE7;color:#15803D;">✅</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.active }}</div>
+            <div class="stat-label">Active Accounts</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon-box" style="background:#FEE2E2;color:#B91C1C;">⏸️</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.inactive }}</div>
+            <div class="stat-label">Deactivated</div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Faculty Form Card -->
+<div class="dash-card" id="addFacultyCard" style="margin-bottom: 1.5rem;">
+    <div class="dash-card-header">
+        <div class="dash-card-title">Add New Teacher / Faculty Member</div>
+    </div>
+    <form action="{{ url_for('main.admin_create_faculty_action') }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;">
+            <div class="form-group">
+                <label class="form-label" for="facFullName">Full Name *</label>
+                <input type="text" id="facFullName" name="full_name" class="form-control" placeholder="e.g. Dr. Ananya Rao" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="facEmail">Email Address *</label>
+                <input type="email" id="facEmail" name="email" class="form-control" placeholder="faculty@sjcit.ac.in" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="facDepartment">Department</label>
+                <input type="text" id="facDepartment" name="department" class="form-control" placeholder="e.g. CSE, ECE, ISE">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="facDesignation">Designation</label>
+                <input type="text" id="facDesignation" name="designation" class="form-control" value="Assistant Professor" placeholder="Assistant Professor">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="facPhone">Phone (Optional)</label>
+                <input type="text" id="facPhone" name="phone" class="form-control" placeholder="10-digit mobile">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="facTempPassword">Temporary Password *</label>
+                <input type="password" id="facTempPassword" name="temp_password" class="form-control" minlength="6" placeholder="Min 6 characters" required>
+            </div>
+        </div>
+        <div style="margin-top:1rem;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary">Create Faculty Account</button>
+        </div>
+    </form>
+</div>
+
+<!-- Search & Filter -->
+<div class="dash-card" style="margin-bottom: 1.5rem;">
+    <form method="GET" action="{{ url_for('main.admin_faculty_page') }}" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;">
+        <input type="text" name="q" value="{{ search_query }}" class="form-control" style="max-width:260px;" placeholder="Search name, email, department...">
+        <select name="department" class="form-control" style="max-width:190px;">
+            <option value="">All Departments</option>
+            {% for dept in departments %}
+                <option value="{{ dept }}" {% if selected_department == dept %}selected{% endif %}>{{ dept }}</option>
+            {% endfor %}
+        </select>
+        <select name="status" class="form-control" style="max-width:160px;">
+            <option value="">All Status</option>
+            <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Deactivated</option>
+        </select>
+        <button type="submit" class="btn btn-secondary">Filter</button>
+        {% if search_query or selected_department or selected_status %}
+            <a href="{{ url_for('main.admin_faculty_page') }}" class="btn btn-secondary">Reset</a>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Registered Faculty Table -->
+<div class="dash-card">
+    <div class="dash-card-header">
+        <div class="dash-card-title">Registered Faculty ({{ faculty_list|length }})</div>
+    </div>
+    {% if faculty_list %}
+    <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+            <thead>
+                <tr style="border-bottom:2px solid var(--border,#e2e8f0);text-align:left;color:#475569;">
+                    <th style="padding:0.75rem 0.6rem;">Name</th>
+                    <th style="padding:0.75rem 0.6rem;">Email</th>
+                    <th style="padding:0.75rem 0.6rem;">Department</th>
+                    <th style="padding:0.75rem 0.6rem;">Designation</th>
+                    <th style="padding:0.75rem 0.6rem;">Status</th>
+                    <th style="padding:0.75rem 0.6rem;text-align:right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fac in faculty_list %}
+                <tr style="border-bottom:1px solid var(--border,#e2e8f0);">
+                    <td style="padding:0.75rem 0.6rem;font-weight:600;color:#101D5A;">{{ fac.full_name }}</td>
+                    <td style="padding:0.75rem 0.6rem;color:#475569;">{{ fac.email }}</td>
+                    <td style="padding:0.75rem 0.6rem;">{{ fac.department or '—' }}</td>
+                    <td style="padding:0.75rem 0.6rem;">{{ fac.designation or 'Faculty' }}</td>
+                    <td style="padding:0.75rem 0.6rem;">
+                        {% if fac.is_active %}
+                            <span style="display:inline-block;padding:0.2rem 0.65rem;border-radius:999px;background:#DCFCE7;color:#166534;font-size:0.75rem;font-weight:700;">Active</span>
+                        {% else %}
+                            <span style="display:inline-block;padding:0.2rem 0.65rem;border-radius:999px;background:#FEE2E2;color:#991B1B;font-size:0.75rem;font-weight:700;">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding:0.75rem 0.6rem;text-align:right;white-space:nowrap;">
+                        <form action="{{ url_for('main.admin_toggle_faculty_status_action', faculty_id=fac.id) }}" method="POST" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-secondary">
+                                {{ 'Deactivate' if fac.is_active else 'Activate' }}
+                            </button>
+                        </form>
+                        <form action="{{ url_for('main.admin_delete_faculty_action', faculty_id=fac.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Delete faculty account for {{ fac.full_name }}?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm" style="background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color:#64748B;padding:1rem 0;">No faculty accounts found. Use the form above to add your first teacher account.</p>
+    {% endif %}
+</div>
+{% endblock %}

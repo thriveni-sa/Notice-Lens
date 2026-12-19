@@ -13,8 +13,9 @@ class User(db.Model):
     __tablename__ = "users"
 
     ROLE_ADMIN = "admin"
+    ROLE_FACULTY = "faculty"
     ROLE_STUDENT = "student"
-    VALID_ROLES = {ROLE_ADMIN, ROLE_STUDENT}
+    VALID_ROLES = {ROLE_ADMIN, ROLE_FACULTY, ROLE_STUDENT}
 
     APPROVAL_PENDING = "pending"
     APPROVAL_APPROVED = "approved"
@@ -52,6 +53,7 @@ class User(db.Model):
     # Relationships
     uploaded_notices = db.relationship(
         "Notice",
+        foreign_keys="Notice.uploaded_by",
         back_populates="uploader",
         lazy="dynamic",
         cascade="all, delete-orphan"
@@ -134,6 +136,11 @@ class User(db.Model):
         return self.role == self.ROLE_ADMIN
 
     @property
+    def is_faculty(self) -> bool:
+        """Return True if user has faculty/teacher role."""
+        return self.role == self.ROLE_FACULTY
+
+    @property
     def is_student(self) -> bool:
         """Return True if user has standard student role."""
         return self.role == self.ROLE_STUDENT
@@ -147,17 +154,22 @@ class User(db.Model):
             return 0
 
     def can_manage_notices(self) -> bool:
-        """Notice lifecycle management is restricted to administrators."""
+        """Full notice lifecycle management is restricted to administrators."""
         return self.is_admin
 
     def can_modify_notice(self, notice: Any) -> bool:
         """
-        Enforce access rule: Students cannot modify admin-only records.
-        Only admins can publish, archive, or edit notice records.
+        Admins can modify any notice. Faculty can modify only their own pending notices.
+        Students cannot modify notices.
         """
-        if not self.is_admin:
-            return False
-        return True
+        if self.is_admin:
+            return True
+        if self.is_faculty and notice is not None:
+            return (
+                str(getattr(notice, "uploaded_by", "")) == str(self.id)
+                and str(getattr(notice, "approval_status", "approved")).lower() == "pending"
+            )
+        return False
 
     def to_dict(self, include_sensitive: bool = False) -> Dict[str, Any]:
         """Serialize user object to dictionary."""

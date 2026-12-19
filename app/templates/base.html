@@ -30,8 +30,8 @@
 
             <div class="nl-header-actions">
                 {% if current_user %}
-                    <a href="{{ url_for('main.admin_dashboard') if current_user.is_admin else url_for('main.student_dashboard') }}" class="nl-btn-outline-sm">
-                        {{ 'Admin Dashboard' if current_user.is_admin else 'Student Portal' }}
+                    <a href="{{ url_for('main.admin_dashboard') if current_user.is_admin else (url_for('main.faculty_dashboard') if current_user.is_faculty else url_for('main.student_dashboard')) }}" class="nl-btn-outline-sm">
+                        {{ 'Admin Dashboard' if current_user.is_admin else ('Faculty Dashboard' if current_user.is_faculty else 'Student Portal') }}
                     </a>
                     <a href="{{ url_for('main.logout') }}" class="nl-btn-primary-pill">Sign Out</a>
                 {% else %}
@@ -79,7 +79,7 @@
             <nav class="nav-links">
                 {% if current_user %}
                     <a href="{{ url_for('main.index') }}" class="nav-link">Home</a>
-                    <a href="{{ url_for('main.admin_dashboard') if current_user.is_admin else url_for('main.student_dashboard') }}" class="nav-link">Dashboard</a>
+                    <a href="{{ url_for('main.admin_dashboard') if current_user.is_admin else (url_for('main.faculty_dashboard') if current_user.is_faculty else url_for('main.student_dashboard')) }}" class="nav-link">Dashboard</a>
                 {% else %}
                     <a href="{{ url_for('main.index') }}"
                         class="nav-link {% if active_page == 'home' %}active{% endif %}">Home</a>

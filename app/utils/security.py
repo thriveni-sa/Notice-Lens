@@ -54,15 +54,23 @@ def verify_csrf_token(token: Optional[str]) -> bool:
 
 def assert_can_modify_notice(user: Any, notice: Any = None) -> None:
     """
-    Ensure students cannot modify admin-only notice records.
-    Raises PermissionError if the user lacks administrative clearance.
+    Ensure students cannot modify notices and faculty can modify only their own pending notices.
+    Raises PermissionError if the user lacks clearance.
     """
     if not user:
         raise PermissionError("Authentication required.")
 
-    # Only admin users can create, modify, or archive notice records
-    if getattr(user, "role", None) != "admin":
-        raise PermissionError("Access Denied: Students are not permitted to modify notices.")
+    role = getattr(user, "role", None)
+    if role == "admin":
+        return
+    if role == "faculty" and notice is not None:
+        if (
+            str(getattr(notice, "uploaded_by", "")) == str(getattr(user, "id", ""))
+            and str(getattr(notice, "approval_status", "approved")).lower() == "pending"
+        ):
+            return
+        raise PermissionError("Access Denied: Faculty can edit or delete only their own pending notices.")
+    raise PermissionError("Access Denied: Only authorized administrators can modify this notice.")
 
 
 def assert_can_manage_categories(user: Any) -> None:
@@ -126,6 +134,38 @@ def admin_required(f: Callable) -> Callable:
                 }), 403
 
             flash("Access denied: Administrative privileges are required to access this page.", "danger")
+            abort(403)
+
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def faculty_required(f: Callable) -> Callable:
+    """
+    Route decorator ensuring the authenticated user has the 'faculty' role.
+    Prevents students and unauthenticated users from accessing the Faculty Dashboard.
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        current_user = getattr(g, "current_user", None)
+        if not current_user:
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({
+                    "error": "Unauthorized",
+                    "message": "Authentication required to access this resource."
+                }), 401
+
+            flash("Please log in with faculty credentials.", "warning")
+            return redirect(url_for("main.login_page", next=request.path))
+
+        if getattr(current_user, "role", None) != "faculty":
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({
+                    "error": "Forbidden",
+                    "message": "Access Denied: Faculty privileges required."
+                }), 403
+
+            flash("Access denied: Faculty privileges are required to access this page.", "danger")
             abort(403)
 
         return f(*args, **kwargs)

@@ -26,6 +26,7 @@ from app.utils import generate_stored_filename, validate_file_upload
 logger = logging.getLogger(__name__)
 
 VALID_STATUSES = {"draft", "published", "archived"}
+VALID_APPROVAL_STATUSES = {"pending", "approved", "rejected"}
 
 EXT_MIME_MAP = {
     "pdf": "application/pdf",
@@ -93,6 +94,7 @@ class UploaderProxy:
     def __init__(self, row: Dict[str, Any]):
         self.id: str = str(row.get("id") or "")
         self.full_name: str = row.get("full_name") or "College Administration"
+        self.role: str = str(row.get("role") or "admin").lower()
 
 
 class NoticeDocumentProxy:
@@ -120,6 +122,11 @@ class NoticeProxy:
     STATUS_ARCHIVED = "archived"
     VALID_STATUSES = VALID_STATUSES
 
+    APPROVAL_PENDING = "pending"
+    APPROVAL_APPROVED = "approved"
+    APPROVAL_REJECTED = "rejected"
+    VALID_APPROVAL_STATUSES = VALID_APPROVAL_STATUSES
+
     def __init__(self, row: Dict[str, Any]):
         self.id: str = str(row.get("id") or "")
         self.title: str = row.get("title") or ""
@@ -132,6 +139,11 @@ class NoticeProxy:
         self.eligibility: Optional[str] = row.get("eligibility")
         self.category_id: Optional[str] = str(row["category_id"]) if row.get("category_id") else None
         self.status: str = (row.get("status") or self.STATUS_DRAFT).lower()
+        raw_approval = str(row.get("approval_status") or self.APPROVAL_APPROVED).lower()
+        self.approval_status: str = raw_approval if raw_approval in self.VALID_APPROVAL_STATUSES else self.APPROVAL_APPROVED
+        self.rejection_reason: Optional[str] = row.get("rejection_reason")
+        self.reviewed_by: Optional[str] = str(row["reviewed_by"]) if row.get("reviewed_by") else None
+        self.reviewed_at: Optional[datetime] = _parse_dt(row.get("reviewed_at"))
         self.uploaded_by: Optional[str] = str(row["uploaded_by"]) if row.get("uploaded_by") else None
         self.created_at: Optional[datetime] = _parse_dt(row.get("created_at"))
         self.updated_at: Optional[datetime] = _parse_dt(row.get("updated_at"))
@@ -185,8 +197,13 @@ class NoticeProxy:
             "category_id": self.category_id,
             "category_name": self.category.category_name if self.category else None,
             "status": self.status,
+            "approval_status": self.approval_status,
+            "rejection_reason": self.rejection_reason,
+            "reviewed_by": self.reviewed_by,
+            "reviewed_at": self.reviewed_at.isoformat() if self.reviewed_at else None,
             "uploaded_by": self.uploaded_by,
             "uploader_name": self.uploader.full_name if self.uploader else None,
+            "uploader_role": self.uploader.role if self.uploader else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "is_expired": self.is_expired,
@@ -485,7 +502,7 @@ def _notice_select_clause(access_token: Optional[str], include_uploader: bool = 
     if not access_token:
         return "*, category:categories(*)"
     if include_uploader:
-        return "*, category:categories(*), documents:notice_documents(*), uploader:profiles(id, full_name)"
+        return "*, category:categories(*), documents:notice_documents(*), uploader:profiles(id, full_name, role)"
     return "*, category:categories(*), documents:notice_documents(*)"
 
 
@@ -496,11 +513,17 @@ def list_notices(
     department: Optional[str] = None,
     limit: Optional[int] = None,
     include_uploader: bool = False,
+    approval_status: Optional[str] = None,
+    uploaded_by: Optional[str] = None,
 ) -> List[NoticeProxy]:
     client = _client_for(access_token)
     query = client.table("notices").select(_notice_select_clause(access_token, include_uploader=include_uploader))
     if status:
         query = query.eq("status", status)
+    if approval_status:
+        query = query.eq("approval_status", approval_status)
+    if uploaded_by:
+        query = query.eq("uploaded_by", str(uploaded_by))
     if category_id:
         query = query.eq("category_id", str(category_id))
     if department:
@@ -634,10 +657,22 @@ def create_notice_record(
     status: str = NoticeProxy.STATUS_DRAFT,
     ingest: Optional[Dict[str, Any]] = None,
     ip_address: Optional[str] = None,
+    approval_status: Optional[str] = None,
+    actor_role: str = "admin",
 ) -> NoticeProxy:
     """Create a notice in `public.notices` and optionally attach a document to private Storage."""
     client = get_supabase_user_client(access_token)
-    norm_status = status.lower() if status in VALID_STATUSES else NoticeProxy.STATUS_DRAFT
+    is_faculty = str(actor_role).lower() == "faculty"
+    if is_faculty:
+        norm_status = NoticeProxy.STATUS_DRAFT
+        norm_approval = NoticeProxy.APPROVAL_PENDING
+    else:
+        norm_status = status.lower() if status in VALID_STATUSES else NoticeProxy.STATUS_DRAFT
+        norm_approval = (
+            approval_status.lower()
+            if approval_status and approval_status.lower() in VALID_APPROVAL_STATUSES
+            else NoticeProxy.APPROVAL_APPROVED
+        )
 
     if not category_id:
         predicted_name = categorize_notice(text=extracted_text or "", title=title)
@@ -666,6 +701,7 @@ def create_notice_record(
         "eligibility": eligibility.strip() if eligibility else None,
         "category_id": str(category_id) if category_id else None,
         "status": norm_status,
+        "approval_status": norm_approval,
         "uploaded_by": admin_id,
     }
     if inst_id:
@@ -690,11 +726,11 @@ def create_notice_record(
     log_user_activity(
         access_token,
         admin_id,
-        "admin",
-        "notice_created",
+        "faculty" if is_faculty else "admin",
+        "faculty_notice_submitted" if is_faculty else "notice_created",
         "notice",
         notice_id,
-        {"title": title.strip(), "status": norm_status, "has_document": bool(ingest)},
+        {"title": title.strip(), "status": norm_status, "approval_status": norm_approval, "has_document": bool(ingest)},
         ip_address,
     )
     return created or NoticeProxy(rows[0])
@@ -753,6 +789,78 @@ def update_notice_record(
         "notice",
         str(notice_id),
         {"title": (updated.title if updated else existing.title), "status": (updated.status if updated else existing.status)},
+        ip_address,
+    )
+    return updated or existing
+
+
+def approve_notice_record(
+    notice_id: str,
+    access_token: str,
+    admin_id: str,
+    ip_address: Optional[str] = None,
+) -> NoticeProxy:
+    """Admin-only: approve a pending/rejected notice and publish it to students."""
+    client = get_supabase_user_client(access_token)
+    existing = get_notice_by_id(notice_id, access_token=access_token, include_uploader=True)
+    if not existing:
+        raise ValueError("Notice not found.")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    client.table("notices").update(
+        {
+            "approval_status": NoticeProxy.APPROVAL_APPROVED,
+            "status": NoticeProxy.STATUS_PUBLISHED,
+            "rejection_reason": None,
+            "reviewed_by": admin_id,
+            "reviewed_at": now_iso,
+        }
+    ).eq("id", str(notice_id)).execute()
+    updated = get_notice_by_id(str(notice_id), access_token=access_token, include_uploader=True)
+    log_user_activity(
+        access_token,
+        admin_id,
+        "admin",
+        "notice_approved",
+        "notice",
+        str(notice_id),
+        {"title": (updated.title if updated else existing.title)},
+        ip_address,
+    )
+    return updated or existing
+
+
+def reject_notice_record(
+    notice_id: str,
+    access_token: str,
+    admin_id: str,
+    reason: str,
+    ip_address: Optional[str] = None,
+) -> NoticeProxy:
+    """Admin-only: reject a submitted notice with a clear rejection reason."""
+    client = get_supabase_user_client(access_token)
+    existing = get_notice_by_id(notice_id, access_token=access_token, include_uploader=True)
+    if not existing:
+        raise ValueError("Notice not found.")
+    clean_reason = (reason or "").strip()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    client.table("notices").update(
+        {
+            "approval_status": NoticeProxy.APPROVAL_REJECTED,
+            "status": NoticeProxy.STATUS_DRAFT,
+            "rejection_reason": clean_reason or "Rejected by Main Admin.",
+            "reviewed_by": admin_id,
+            "reviewed_at": now_iso,
+        }
+    ).eq("id", str(notice_id)).execute()
+    updated = get_notice_by_id(str(notice_id), access_token=access_token, include_uploader=True)
+    log_user_activity(
+        access_token,
+        admin_id,
+        "admin",
+        "notice_rejected",
+        "notice",
+        str(notice_id),
+        {"title": (updated.title if updated else existing.title), "reason": clean_reason},
         ip_address,
     )
     return updated or existing

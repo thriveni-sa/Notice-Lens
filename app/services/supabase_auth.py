@@ -45,8 +45,9 @@ class SupabaseUserProxy:
     """
 
     ROLE_ADMIN = "admin"
+    ROLE_FACULTY = "faculty"
     ROLE_STUDENT = "student"
-    VALID_ROLES = {ROLE_ADMIN, ROLE_STUDENT}
+    VALID_ROLES = {ROLE_ADMIN, ROLE_FACULTY, ROLE_STUDENT}
 
     APPROVAL_PENDING = "pending"
     APPROVAL_APPROVED = "approved"
@@ -111,6 +112,10 @@ class SupabaseUserProxy:
         return self.role == self.ROLE_ADMIN
 
     @property
+    def is_faculty(self) -> bool:
+        return self.role == self.ROLE_FACULTY
+
+    @property
     def is_student(self) -> bool:
         return self.role == self.ROLE_STUDENT
 
@@ -138,7 +143,14 @@ class SupabaseUserProxy:
         return self.is_admin
 
     def can_modify_notice(self, notice: Any = None) -> bool:
-        return self.is_admin
+        if self.is_admin:
+            return True
+        if self.is_faculty and notice is not None:
+            return (
+                str(getattr(notice, "uploaded_by", "")) == str(self.id)
+                and str(getattr(notice, "approval_status", "approved")).lower() == "pending"
+            )
+        return False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -231,7 +243,7 @@ def _verify_roster_and_institution(
             f"Access Denied: NoticeLens is restricted exclusively to authorized members of {ALLOWED_COLLEGE_NAME}.",
         )
 
-    if proxy.is_admin:
+    if proxy.is_admin or proxy.is_faculty:
         return True, None
 
     if not proxy.roster_id:
@@ -559,6 +571,16 @@ def authenticate_with_supabase(
             None,
             None,
             "Access Denied: Administrative credentials are required to enter the Admin Command Center.",
+            403,
+        )
+
+    if target_role == "faculty" and not proxy.is_faculty:
+        sign_out_supabase(access_token)
+        return (
+            None,
+            None,
+            None,
+            "Access Denied: Faculty credentials are required to enter the Faculty Dashboard.",
             403,
         )
 

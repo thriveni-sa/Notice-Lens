@@ -1,0 +1,108 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Faculty Dashboard – NoticeLens{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-welcome-banner">
+    <div class="banner-left">
+        <h1 class="banner-heading">Welcome, {{ faculty.full_name }}!</h1>
+        <p class="banner-sub">Submit PDF or image notices for Main Admin approval and track every submission's status.</p>
+    </div>
+    <div class="banner-right" style="display:flex;align-items:center;gap:0.75rem;">
+        <a href="{{ url_for('main.faculty_upload_page') }}" class="btn btn-primary">+ Submit Notice</a>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="dash-stats-grid-3" style="margin-bottom:1.5rem;">
+    <a href="{{ url_for('main.faculty_dashboard', status='pending') }}" class="stat-card" style="text-decoration:none;color:inherit;">
+        <div class="stat-icon-box" style="background:#FEF3C7;color:#92400E;">⏳</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.pending }}</div>
+            <div class="stat-label">Pending Approval</div>
+        </div>
+    </a>
+    <a href="{{ url_for('main.faculty_dashboard', status='approved') }}" class="stat-card" style="text-decoration:none;color:inherit;">
+        <div class="stat-icon-box" style="background:#DCFCE7;color:#166534;">✅</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.approved }}</div>
+            <div class="stat-label">Approved &amp; Published</div>
+        </div>
+    </a>
+    <a href="{{ url_for('main.faculty_dashboard', status='rejected') }}" class="stat-card" style="text-decoration:none;color:inherit;">
+        <div class="stat-icon-box" style="background:#FEE2E2;color:#991B1B;">❌</div>
+        <div class="stat-info">
+            <div class="stat-number">{{ counts.rejected }}</div>
+            <div class="stat-label">Rejected</div>
+        </div>
+    </a>
+</div>
+
+<!-- Status Filters -->
+<div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <a href="{{ url_for('main.faculty_dashboard') }}" class="btn btn-sm {% if not selected_status %}btn-primary{% else %}btn-secondary{% endif %}">All ({{ counts.total }})</a>
+    <a href="{{ url_for('main.faculty_dashboard', status='pending') }}" class="btn btn-sm {% if selected_status == 'pending' %}btn-primary{% else %}btn-secondary{% endif %}">Pending ({{ counts.pending }})</a>
+    <a href="{{ url_for('main.faculty_dashboard', status='approved') }}" class="btn btn-sm {% if selected_status == 'approved' %}btn-primary{% else %}btn-secondary{% endif %}">Approved ({{ counts.approved }})</a>
+    <a href="{{ url_for('main.faculty_dashboard', status='rejected') }}" class="btn btn-sm {% if selected_status == 'rejected' %}btn-primary{% else %}btn-secondary{% endif %}">Rejected ({{ counts.rejected }})</a>
+</div>
+
+<!-- My Submitted Notices -->
+<div class="dash-card">
+    <div class="dash-card-header">
+        <div class="dash-card-title">My Submitted Notices ({{ notices|length }})</div>
+    </div>
+    {% if notices %}
+    <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+            <thead>
+                <tr style="border-bottom:2px solid var(--border,#e2e8f0);text-align:left;color:#475569;">
+                    <th style="padding:0.75rem 0.6rem;">Notice Title</th>
+                    <th style="padding:0.75rem 0.6rem;">Department</th>
+                    <th style="padding:0.75rem 0.6rem;">Status</th>
+                    <th style="padding:0.75rem 0.6rem;">Submitted</th>
+                    <th style="padding:0.75rem 0.6rem;text-align:right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for notice in notices %}
+                {% set ap_status = (notice.approval_status or 'approved')|lower %}
+                <tr style="border-bottom:1px solid var(--border,#e2e8f0);">
+                    <td style="padding:0.75rem 0.6rem;">
+                        <div style="font-weight:600;color:#101D5A;">{{ notice.title }}</div>
+                        {% if ap_status == 'rejected' and notice.rejection_reason %}
+                        <div style="font-size:0.78rem;color:#991B1B;margin-top:0.2rem;">Reason: {{ notice.rejection_reason }}</div>
+                        {% endif %}
+                    </td>
+                    <td style="padding:0.75rem 0.6rem;">{{ notice.department or '—' }}</td>
+                    <td style="padding:0.75rem 0.6rem;">
+                        {% if ap_status == 'pending' %}
+                            <span style="padding:0.2rem 0.65rem;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:0.75rem;font-weight:700;">Pending</span>
+                        {% elif ap_status == 'approved' %}
+                            <span style="padding:0.2rem 0.65rem;border-radius:999px;background:#DCFCE7;color:#166534;font-size:0.75rem;font-weight:700;">Approved</span>
+                        {% else %}
+                            <span style="padding:0.2rem 0.65rem;border-radius:999px;background:#FEE2E2;color:#991B1B;font-size:0.75rem;font-weight:700;">Rejected</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding:0.75rem 0.6rem;color:#64748B;">
+                        {{ notice.created_at.strftime('%d %b %Y') if notice.created_at else '—' }}
+                    </td>
+                    <td style="padding:0.75rem 0.6rem;text-align:right;white-space:nowrap;">
+                        <a href="{{ url_for('main.notice_details', notice_id=notice.id) }}" class="btn btn-sm btn-secondary">View</a>
+                        {% if ap_status == 'pending' %}
+                            <a href="{{ url_for('main.faculty_edit_notice_action', notice_id=notice.id) }}" class="btn btn-sm btn-secondary">Edit</a>
+                            <form action="{{ url_for('main.faculty_delete_notice_action', notice_id=notice.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Delete this pending notice?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm" style="background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;">Delete</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color:#64748B;padding:1rem 0;">You haven't submitted any notices yet. Click <strong>+ Submit Notice</strong> to upload a PDF or image for Main Admin approval.</p>
+    {% endif %}
+</div>
+{% endblock %}

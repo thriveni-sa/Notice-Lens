@@ -131,6 +131,18 @@ def _ensure_user_profile_columns(app: Flask) -> None:
                 if "updated_at" not in rem_cols:
                     db.session.execute(text("ALTER TABLE reminder_settings ADD COLUMN updated_at DATETIME"))
 
+            if inspector.has_table("notices"):
+                notice_cols = {col["name"] for col in inspector.get_columns("notices")}
+                notice_migrations = [
+                    ("approval_status", "VARCHAR(20) NOT NULL DEFAULT 'approved'"),
+                    ("rejection_reason", "TEXT"),
+                    ("reviewed_by", "INTEGER"),
+                    ("reviewed_at", "DATETIME"),
+                ]
+                for col_name, col_type in notice_migrations:
+                    if col_name not in notice_cols:
+                        db.session.execute(text(f"ALTER TABLE notices ADD COLUMN {col_name} {col_type}"))
+
             db.session.commit()
     except Exception as exc:
         logger.debug("Optional user column check skipped: %s", exc)

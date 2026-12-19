@@ -1,0 +1,80 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}{{ 'Edit Pending Notice' if notice else 'Submit Notice' }} – NoticeLens Faculty{% endblock %}
+
+{% block dashboard_content %}
+<div class="dash-welcome-banner">
+    <div class="banner-left">
+        <h1 class="banner-heading">{{ 'Edit Pending Notice' if notice else 'Submit Notice for Approval' }}</h1>
+        <p class="banner-sub">All faculty submissions remain <strong>Pending</strong> until approved and published by the Main Admin.</p>
+    </div>
+    <div class="banner-right">
+        <a href="{{ url_for('main.faculty_dashboard') }}" class="btn btn-secondary">&larr; Back to Dashboard</a>
+    </div>
+</div>
+
+<div class="dash-card">
+    <form action="{{ url_for('main.faculty_edit_notice_action', notice_id=notice.id) if notice else url_for('main.faculty_create_notice_action') }}"
+          method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">
+            <div class="form-group" style="grid-column:1 / -1;">
+                <label class="form-label" for="facNoticeTitle">Notice Title *</label>
+                <input type="text" id="facNoticeTitle" name="title" class="form-control" value="{{ notice.title if notice else '' }}" placeholder="e.g. Internal Assessment Schedule - Sem 5" required>
+            </div>
+
+            <div class="form-group" style="grid-column:1 / -1;">
+                <label class="form-label" for="facNoticeDesc">Description</label>
+                <textarea id="facNoticeDesc" name="description" class="form-control" rows="4" placeholder="Enter circular details and key instructions...">{{ notice.description if notice and notice.description else '' }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeDept">Department</label>
+                <input type="text" id="facNoticeDept" name="department" class="form-control" value="{{ notice.department if notice and notice.department else (current_user.department or '') }}" placeholder="e.g. CSE, ECE, Campus Wide">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeCat">Category</label>
+                <select id="facNoticeCat" name="category_id" class="form-control">
+                    <option value="">Auto-detect category</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat.id }}" {% if notice and notice.category_id|string == cat.id|string %}selected{% endif %}>{{ cat.category_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeVenue">Venue (Optional)</label>
+                <input type="text" id="facNoticeVenue" name="venue" class="form-control" value="{{ notice.venue if notice and notice.venue else '' }}" placeholder="e.g. Main Auditorium">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeElig">Eligibility / Target Audience</label>
+                <input type="text" id="facNoticeElig" name="eligibility" class="form-control" value="{{ notice.eligibility if notice and notice.eligibility else '' }}" placeholder="e.g. All 5th Semester Students">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeEventDate">Event Date (Optional)</label>
+                <input type="date" id="facNoticeEventDate" name="event_date" class="form-control" value="{{ notice.event_date.strftime('%Y-%m-%d') if notice and notice.event_date else '' }}">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="facNoticeDeadline">Deadline (Optional)</label>
+                <input type="date" id="facNoticeDeadline" name="deadline" class="form-control" value="{{ notice.deadline.strftime('%Y-%m-%d') if notice and notice.deadline else '' }}">
+            </div>
+
+            <div class="form-group" style="grid-column:1 / -1;">
+                <label class="form-label" for="facNoticeFile">Upload PDF or Image (Optional)</label>
+                <input type="file" id="facNoticeFile" name="notice_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                <small style="color:#64748B;">Accepted formats: PDF, PNG, JPG/JPEG (max 16 MB). OCR text extraction runs automatically.</small>
+            </div>
+        </div>
+
+        <div style="margin-top:1.25rem;display:flex;justify-content:flex-end;gap:0.75rem;">
+            <a href="{{ url_for('main.faculty_dashboard') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary">{{ 'Save Changes' if notice else 'Submit for Admin Approval' }}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

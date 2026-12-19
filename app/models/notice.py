@@ -16,6 +16,11 @@ class Notice(db.Model):
     STATUS_ARCHIVED = "archived"
     VALID_STATUSES = {STATUS_DRAFT, STATUS_PUBLISHED, STATUS_ARCHIVED}
 
+    APPROVAL_PENDING = "pending"
+    APPROVAL_APPROVED = "approved"
+    APPROVAL_REJECTED = "rejected"
+    VALID_APPROVAL_STATUSES = {APPROVAL_PENDING, APPROVAL_APPROVED, APPROVAL_REJECTED}
+
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     title = db.Column(db.String(255), nullable=False, index=True)
     description = db.Column(db.Text, nullable=True)
@@ -40,6 +45,19 @@ class Notice(db.Model):
         default=STATUS_PUBLISHED,
         index=True
     )
+    approval_status = db.Column(
+        db.String(20),
+        nullable=False,
+        default=APPROVAL_APPROVED,
+        index=True
+    )
+    rejection_reason = db.Column(db.Text, nullable=True)
+    reviewed_by = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+    reviewed_at = db.Column(db.DateTime, nullable=True)
     uploaded_by = db.Column(
         db.Integer,
         db.ForeignKey("users.id", ondelete="SET NULL"),
@@ -61,7 +79,8 @@ class Notice(db.Model):
 
     # Relationships
     category = db.relationship("Category", back_populates="notices")
-    uploader = db.relationship("User", back_populates="uploaded_notices")
+    uploader = db.relationship("User", foreign_keys=[uploaded_by], back_populates="uploaded_notices")
+    reviewer = db.relationship("User", foreign_keys=[reviewed_by])
     saved_by_users = db.relationship(
         "SavedNotice",
         back_populates="notice",
@@ -81,7 +100,9 @@ class Notice(db.Model):
                  event_date: Optional[datetime] = None, deadline: Optional[datetime] = None,
                  venue: Optional[str] = None, department: Optional[str] = None,
                  eligibility: Optional[str] = None, category_id: Optional[int] = None,
-                 status: str = STATUS_PUBLISHED, uploaded_by: Optional[int] = None):
+                 status: str = STATUS_PUBLISHED, uploaded_by: Optional[int] = None,
+                 approval_status: str = APPROVAL_APPROVED, rejection_reason: Optional[str] = None,
+                 reviewed_by: Optional[int] = None, reviewed_at: Optional[datetime] = None):
         self.title = title.strip()
         self.description = description.strip() if description else None
         self.original_filename = original_filename.strip() if original_filename else None
@@ -95,6 +116,11 @@ class Notice(db.Model):
         self.eligibility = eligibility.strip() if eligibility else None
         self.category_id = category_id
         self.status = status.lower() if status in self.VALID_STATUSES else self.STATUS_PUBLISHED
+        norm_approval = str(approval_status or self.APPROVAL_APPROVED).strip().lower()
+        self.approval_status = norm_approval if norm_approval in self.VALID_APPROVAL_STATUSES else self.APPROVAL_APPROVED
+        self.rejection_reason = rejection_reason.strip() if rejection_reason else None
+        self.reviewed_by = reviewed_by
+        self.reviewed_at = reviewed_at
         self.uploaded_by = uploaded_by
 
     @property
@@ -124,8 +150,13 @@ class Notice(db.Model):
             "category_id": self.category_id,
             "category_name": self.category.category_name if self.category else None,
             "status": self.status,
+            "approval_status": getattr(self, "approval_status", self.APPROVAL_APPROVED) or self.APPROVAL_APPROVED,
+            "rejection_reason": self.rejection_reason,
+            "reviewed_by": self.reviewed_by,
+            "reviewed_at": self.reviewed_at.isoformat() if self.reviewed_at else None,
             "uploaded_by": self.uploaded_by,
             "uploader_name": self.uploader.full_name if self.uploader else None,
+            "uploader_role": self.uploader.role if self.uploader else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "is_expired": self.is_expired

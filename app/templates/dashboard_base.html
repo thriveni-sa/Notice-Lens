@@ -18,7 +18,7 @@
 </head>
 
 <body class="dashboard-body {% if current_user and current_user.is_admin and current_user.theme_preference == 'dark' %}admin-dark-theme{% endif %}"
-      data-user-role="{{ 'student' if current_user and current_user.is_student else ('admin' if current_user and current_user.is_admin else '') }}"
+      data-user-role="{{ 'faculty' if current_user and current_user.is_faculty else ('student' if current_user and current_user.is_student else ('admin' if current_user and current_user.is_admin else '')) }}"
       data-user-id="{{ current_user.id if current_user else '' }}">
     <div class="dashboard-wrapper">
         <!-- Mobile / Tablet Sidebar Backdrop -->
@@ -70,6 +70,56 @@
                                 <line x1="10" y1="9" x2="8" y2="9"/>
                             </svg>
                             <span>Manage Notices</span>
+                        </a>
+                        <a href="{{ url_for('main.admin_approvals_page') }}"
+                           title="Notice Approval — Review pending faculty submissions, approve or reject"
+                           class="sidebar-link {% if active_page == 'admin_approvals' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 11l3 3L22 4"/>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                            </svg>
+                            <span>Notice Approval</span>
+                        </a>
+                        <a href="{{ url_for('main.admin_faculty_page') }}"
+                           title="Faculty Management — Add, edit, activate or deactivate teacher accounts"
+                           class="sidebar-link {% if active_page == 'admin_faculty' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                                <circle cx="9" cy="7" r="4"/>
+                                <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                            <span>Faculty Management</span>
+                        </a>
+                    {% elif current_user and current_user.is_faculty %}
+                        <!-- Faculty / Teacher Navigation -->
+                        <a href="{{ url_for('main.faculty_dashboard') }}"
+                           title="Faculty Dashboard — Track your submitted notices and approval status"
+                           class="sidebar-link {% if active_page == 'faculty_dashboard' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                                <polyline points="9 22 9 12 15 12 15 22"/>
+                            </svg>
+                            <span>Faculty Dashboard</span>
+                        </a>
+                        <a href="{{ url_for('main.faculty_upload_page') }}"
+                           title="Submit Notice — Upload PDF or image circular for Main Admin approval"
+                           class="sidebar-link {% if active_page == 'faculty_upload' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                            <span>Submit Notice</span>
+                        </a>
+                        <a href="{{ url_for('main.student_notices_page') }}"
+                           title="Published Notices — View approved college circulars"
+                           class="sidebar-link {% if active_page == 'student_notices' %}active{% endif %}">
+                            <svg class="sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m3 11 18-5v12L3 14v-3z"/>
+                                <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+                            </svg>
+                            <span>Published Notices</span>
                         </a>
                     {% else %}
                         <!-- Student Navigation (One clear path per feature) -->
@@ -146,7 +196,7 @@
                 </button>
 
                 {% block header_search %}
-                <form action="{% if current_user and current_user.is_admin %}{{ url_for('main.admin_all_notices_page') }}{% else %}{{ url_for('main.student_dashboard') }}{% endif %}" method="GET" class="dash-search-form">
+                <form action="{% if current_user and current_user.is_admin %}{{ url_for('main.admin_all_notices_page') }}{% elif current_user and current_user.is_faculty %}{{ url_for('main.faculty_dashboard') }}{% else %}{{ url_for('main.student_dashboard') }}{% endif %}" method="GET" class="dash-search-form">
                     <div class="search-input-box">
                         <svg class="search-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="8"/>
@@ -161,7 +211,7 @@
 
                 {% if current_user %}
                 <div class="header-actions">
-                    {% if not current_user.is_admin %}
+                    {% if not current_user.is_admin and not current_user.is_faculty %}
                     <!-- In-App Notification Bell & Dropdown -->
                     <div class="dropdown-wrapper">
                         <button type="button" class="header-icon-btn" id="notificationBellBtn" title="In-App Deadlines & Alerts" aria-label="In-App Notifications" aria-expanded="false" aria-controls="notificationDropdown">
@@ -196,10 +246,10 @@
                                     {{ current_user.full_name[:2]|upper }}
                                 {% endif %}
                             </span>
-                            {% if not current_user.is_admin %}
+                            {% if not current_user.is_admin and not current_user.is_faculty %}
                             <span class="user-profile-meta">
                                 <span class="user-profile-name">{{ current_user.full_name }}</span>
-                                <span class="user-profile-role">Student</span>
+                                <span class="user-profile-role">{{ 'Faculty' if current_user.is_faculty else 'Student' }}</span>
                             </span>
                             {% endif %}
                             <svg class="user-profile-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -218,6 +268,13 @@
                                 </a>
                                 <a href="{{ url_for('main.admin_settings_page') }}" class="dropdown-item" role="menuitem">
                                     <span>⚙️</span><span>System Settings</span>
+                                </a>
+                            {% elif current_user.is_faculty %}
+                                <a href="{{ url_for('main.faculty_dashboard') }}" class="dropdown-item" role="menuitem">
+                                    <span>📋</span><span>My Submissions</span>
+                                </a>
+                                <a href="{{ url_for('main.faculty_upload_page') }}" class="dropdown-item" role="menuitem">
+                                    <span>📤</span><span>Submit Notice</span>
                                 </a>
                             {% else %}
                                 <a href="{{ url_for('main.student_profile_page') }}" class="dropdown-item" role="menuitem">

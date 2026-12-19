@@ -20,7 +20,7 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
 from app.models import User, Category, Notice, SavedNotice, ReminderSetting, Notification
-from app.services import data_access, notification_service, supabase_notices, supabase_portal, supabase_students
+from app.services import data_access, notification_service, supabase_faculty, supabase_notices, supabase_portal, supabase_students
 from app.services.supabase_client import is_supabase_backend_enabled, check_supabase_connection
 from app.services.supabase_auth import (
     authenticate_with_supabase,
@@ -40,7 +40,7 @@ from app.services.personalization import rank_notices_for_student, calculate_not
 from app.services.calendar_service import generate_ics_calendar
 from app.services.email_service import send_deadline_email, send_student_welcome_email
 from app.utils import validate_file_upload, generate_stored_filename
-from app.utils.security import login_required, admin_required
+from app.utils.security import login_required, admin_required, faculty_required
 from app.utils.validators import (
     ALLOWED_COLLEGE_NAME,
     validate_email,
@@ -174,6 +174,10 @@ def _process_login(target_role: Optional[str] = None, template_name: str = "logi
             flash("Access Denied: Administrative credentials are required to enter the Admin Command Center.", "danger")
             return render_template(template_name, active_page="login", target_role=target_role), 403
 
+        if target_role == "faculty" and not user.is_faculty:
+            flash("Access Denied: Faculty credentials are required to enter the Faculty Dashboard.", "danger")
+            return render_template(template_name, active_page="login", target_role=target_role), 403
+
         approval_status = getattr(user, "approval_status", User.APPROVAL_APPROVED)
         if approval_status == User.APPROVAL_PENDING:
             flash(
@@ -213,14 +217,18 @@ def _process_login(target_role: Optional[str] = None, template_name: str = "logi
     # Handle safe redirection
     next_url = request.args.get("next") or request.form.get("next")
     if next_url and is_safe_redirect_url(next_url):
-        # Prevent students from being redirected into admin areas
+        # Prevent non-admins from being redirected into admin areas
         if not user.is_admin and next_url.startswith("/admin"):
-            return redirect(url_for("main.student_dashboard"))
+            return redirect(url_for("main.faculty_dashboard" if user.is_faculty else "main.student_dashboard"))
+        if not user.is_faculty and next_url.startswith("/faculty"):
+            return redirect(url_for("main.admin_dashboard" if user.is_admin else "main.student_dashboard"))
         return redirect(next_url)
 
     # Role-based dashboard redirection
     if user.is_admin:
         return redirect(url_for("main.admin_dashboard"))
+    if user.is_faculty:
+        return redirect(url_for("main.faculty_dashboard"))
     return redirect(url_for("main.student_dashboard"))
 
 
@@ -230,6 +238,8 @@ def login_page():
     if getattr(g, "current_user", None):
         if g.current_user.is_admin:
             return redirect(url_for("main.admin_dashboard"))
+        if g.current_user.is_faculty:
+            return redirect(url_for("main.faculty_dashboard"))
         return redirect(url_for("main.student_dashboard"))
 
     next_url = request.args.get("next", "")
@@ -790,6 +800,8 @@ def dashboard_router():
 
     if g.current_user.is_admin:
         return redirect(url_for("main.admin_dashboard"))
+    if g.current_user.is_faculty:
+        return redirect(url_for("main.faculty_dashboard"))
     return redirect(url_for("main.student_dashboard"))
 
 
@@ -3720,12 +3732,19 @@ def cleanup_orphan_uploads_action():
 # Notice Details & Attachment Serving
 # ---------------------------------------------------------------------------
 
-def _can_view_notice(notice: Notice) -> bool:
-    """Allow viewing unpublished notices strictly for authenticated administrators."""
-    if notice.status == Notice.STATUS_PUBLISHED:
+def _can_view_notice(notice) -> bool:
+    """Allow viewing approved+published notices to members, own notices to faculty, and all to admins."""
+    approval = str(getattr(notice, "approval_status", "approved") or "approved").lower()
+    if notice.status == Notice.STATUS_PUBLISHED and approval == "approved":
         return True
     current = getattr(g, "current_user", None)
-    return bool(current and current.is_admin)
+    if not current:
+        return False
+    if current.is_admin:
+        return True
+    if getattr(current, "is_faculty", False):
+        return str(getattr(notice, "uploaded_by", "")) == str(current.id)
+    return False
 
 
 @main_bp.route("/notices/<notice_id>")
@@ -4863,11 +4882,655 @@ def get_notices():
         tok = _current_access_token()
         if not current_user or not tok:
             return jsonify({"success": False, "error": "Authentication required."}), 401
-        notices = supabase_notices.list_notices(access_token=tok, status="published")
+        notices = supabase_notices.list_notices(access_token=tok, status="published", approval_status="approved")
     else:
-        notices = Notice.query.filter_by(status=Notice.STATUS_PUBLISHED).order_by(Notice.created_at.desc()).all()
+        notices = (
+            Notice.query.filter_by(status=Notice.STATUS_PUBLISHED, approval_status=Notice.APPROVAL_APPROVED)
+            .order_by(Notice.created_at.desc())
+            .all()
+        )
     return jsonify({
         "success": True,
         "count": len(notices),
         "data": [n.to_dict() for n in notices]
     }), 200
+
+
+# ===========================================================================
+# Three-Role Extension: Faculty Login, Admin Faculty Management,
+# Notice Approval Workflow, and Dedicated Faculty Dashboard
+# ===========================================================================
+
+@main_bp.route("/login/faculty", methods=["GET", "POST"])
+def faculty_login_page():
+    """Dedicated faculty sign-in route."""
+    if request.method == "POST":
+        return _process_login(target_role="faculty", template_name="login.html")
+    if getattr(g, "current_user", None):
+        if g.current_user.is_faculty:
+            return redirect(url_for("main.faculty_dashboard"))
+        if g.current_user.is_admin:
+            return redirect(url_for("main.admin_dashboard"))
+        return redirect(url_for("main.student_dashboard"))
+    return render_template("login.html", active_page="login", target_role="faculty", next_url=request.args.get("next", ""))
+
+
+def _ingest_notice_file_local(uploaded_file) -> tuple[Optional[dict], Optional[str]]:
+    """Save uploaded PDF/image locally and run OCRService for offline SQLAlchemy mode."""
+    is_valid_file, file_err = validate_file_upload(uploaded_file, current_app.config["ALLOWED_EXTENSIONS"])
+    if not is_valid_file:
+        return None, file_err or "Please upload a valid PDF, PNG, or JPG document."
+    original_name = secure_filename(uploaded_file.filename) or "notice_document.pdf"
+    stored_name = generate_stored_filename(original_name)
+    upload_dir = current_app.config["UPLOAD_FOLDER"]
+    os.makedirs(upload_dir, exist_ok=True)
+    save_path = os.path.join(upload_dir, stored_name)
+    uploaded_file.save(save_path)
+    ext = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else "pdf"
+    ocr_svc = OCRService(tesseract_cmd=os.getenv("TESSERACT_CMD") or None)
+    result = ocr_svc.process_document(save_path, file_type=ext)
+    return {
+        "original_filename": original_name,
+        "stored_filename": stored_name,
+        "file_type": ext,
+        "extracted_text": (result.get("extracted_text") or result.get("text") or "").strip(),
+        "event_date": result.get("event_date"),
+        "deadline": result.get("deadline"),
+        "venue": result.get("venue"),
+    }, None
+
+
+def _parse_optional_dt_input(value: Optional[str]) -> Optional[datetime]:
+    """Parse HTML date/datetime-local input string into naive UTC datetime."""
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Admin: Faculty Management
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/admin/faculty", methods=["GET"])
+@admin_required
+def admin_faculty_page():
+    """Main Admin Faculty Management view."""
+    search = request.args.get("q", "").strip()
+    department = request.args.get("department", "").strip()
+    status_filter = request.args.get("status", "").strip().lower()
+
+    if is_supabase_backend_enabled():
+        faculty_list, counts, departments = supabase_faculty.list_faculty_for_admin(
+            access_token=_current_access_token(),
+            search=search,
+            department=department,
+            status=status_filter,
+        )
+    else:
+        base_q = User.query.filter_by(role=User.ROLE_FACULTY)
+        all_faculty = base_q.order_by(User.created_at.desc()).all()
+        counts = {
+            "total": len(all_faculty),
+            "active": sum(1 for f in all_faculty if f.is_active),
+            "inactive": sum(1 for f in all_faculty if not f.is_active),
+        }
+        departments = sorted({f.department for f in all_faculty if f.department})
+        faculty_list = []
+        q_low = search.lower()
+        for fac in all_faculty:
+            if q_low and not any(q_low in (val or "").lower() for val in (fac.full_name, fac.email, fac.department, fac.designation)):
+                continue
+            if department and (fac.department or "").lower() != department.lower():
+                continue
+            if status_filter == "active" and not fac.is_active:
+                continue
+            if status_filter == "inactive" and fac.is_active:
+                continue
+            faculty_list.append(fac)
+
+    return render_template(
+        "admin_faculty.html",
+        active_page="admin_faculty",
+        faculty_list=faculty_list,
+        counts=counts,
+        departments=departments,
+        search_query=search,
+        selected_department=department,
+        selected_status=status_filter,
+        open_add=request.args.get("add") == "1",
+    )
+
+
+@main_bp.route("/admin/faculty/create", methods=["POST"])
+@admin_required
+def admin_create_faculty_action():
+    """Main Admin creates a new faculty/teacher account."""
+    if is_supabase_backend_enabled():
+        ok, err, fac = supabase_faculty.create_faculty_by_admin(
+            access_token=_current_access_token(),
+            form_data=request.form,
+            ip_address=request.remote_addr,
+        )
+        if not ok:
+            flash(err or "Unable to create faculty account.", "danger")
+            return redirect(url_for("main.admin_faculty_page", add=1))
+        flash(
+            f"Faculty account created for {fac.full_name} ({fac.email}). First-login password change is required.",
+            "success",
+        )
+        return redirect(url_for("main.admin_faculty_page"))
+
+    full_name = request.form.get("full_name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    department = request.form.get("department", "").strip() or None
+    designation = request.form.get("designation", "").strip() or "Assistant Professor"
+    phone_raw = request.form.get("phone", "").strip()
+    temp_password = request.form.get("temp_password", "").strip()
+
+    if len(full_name) < 2:
+        flash("Faculty full name must be at least 2 characters.", "danger")
+        return redirect(url_for("main.admin_faculty_page", add=1))
+    email_ok, email_err = validate_email(email)
+    if not email_ok:
+        flash(email_err or "Please provide a valid email address.", "danger")
+        return redirect(url_for("main.admin_faculty_page", add=1))
+    pw_ok, pw_err = validate_password(temp_password)
+    if not pw_ok:
+        flash(pw_err or "Temporary password must be at least 6 characters.", "danger")
+        return redirect(url_for("main.admin_faculty_page", add=1))
+    if User.query.filter(User.email.ilike(email)).first():
+        flash(f"An account with email '{email}' already exists.", "danger")
+        return redirect(url_for("main.admin_faculty_page", add=1))
+
+    canonical_phone = None
+    if phone_raw:
+        p_ok, p_err, canonical_phone = validate_indian_phone(phone_raw, required=False)
+        if not p_ok:
+            flash(p_err or "Invalid phone number.", "danger")
+            return redirect(url_for("main.admin_faculty_page", add=1))
+
+    fac = User(
+        full_name=full_name,
+        email=email,
+        role=User.ROLE_FACULTY,
+        college_name=ALLOWED_COLLEGE_NAME,
+        department=department,
+        designation=designation,
+        phone=canonical_phone,
+        password=temp_password,
+        is_active=True,
+        approval_status=User.APPROVAL_APPROVED,
+        must_change_password=True,
+    )
+    db.session.add(fac)
+    db.session.commit()
+    flash(f"Faculty account created for {full_name} ({email}).", "success")
+    return redirect(url_for("main.admin_faculty_page"))
+
+
+@main_bp.route("/admin/faculty/<faculty_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_faculty_action(faculty_id: str):
+    """Main Admin updates a faculty member's details."""
+    if is_supabase_backend_enabled():
+        ok, err = supabase_faculty.update_faculty_by_admin(
+            access_token=_current_access_token(),
+            faculty_id=faculty_id,
+            form_data=request.form,
+            ip_address=request.remote_addr,
+        )
+        flash("Faculty details updated." if ok else (err or "Unable to update faculty."), "success" if ok else "danger")
+        return redirect(url_for("main.admin_faculty_page"))
+
+    parsed_id = _parse_entity_id(faculty_id)
+    fac = db.session.get(User, parsed_id) if parsed_id is not None else None
+    if not fac or not fac.is_faculty:
+        abort(404)
+    full_name = request.form.get("full_name", "").strip()
+    if len(full_name) < 2:
+        flash("Faculty full name must be at least 2 characters.", "danger")
+        return redirect(url_for("main.admin_faculty_page"))
+    fac.full_name = full_name
+    fac.department = request.form.get("department", "").strip() or None
+    fac.designation = request.form.get("designation", "").strip() or None
+    fac.phone = request.form.get("phone", "").strip() or None
+    db.session.commit()
+    flash(f"Updated faculty profile for {fac.full_name}.", "success")
+    return redirect(url_for("main.admin_faculty_page"))
+
+
+@main_bp.route("/admin/faculty/<faculty_id>/toggle-status", methods=["POST"])
+@admin_required
+def admin_toggle_faculty_status_action(faculty_id: str):
+    """Main Admin activates or deactivates a faculty account."""
+    if is_supabase_backend_enabled():
+        ok, err, new_state = supabase_faculty.toggle_faculty_status_by_admin(
+            access_token=_current_access_token(),
+            faculty_id=faculty_id,
+            ip_address=request.remote_addr,
+        )
+        if not ok:
+            flash(err or "Unable to change faculty status.", "danger")
+        else:
+            flash(f"Faculty account {'activated' if new_state else 'deactivated'}.", "success")
+        return redirect(url_for("main.admin_faculty_page"))
+
+    parsed_id = _parse_entity_id(faculty_id)
+    fac = db.session.get(User, parsed_id) if parsed_id is not None else None
+    if not fac or not fac.is_faculty:
+        abort(404)
+    fac.is_active = not bool(fac.is_active)
+    db.session.commit()
+    flash(f"Faculty account for {fac.full_name} {'activated' if fac.is_active else 'deactivated'}.", "success")
+    return redirect(url_for("main.admin_faculty_page"))
+
+
+@main_bp.route("/admin/faculty/<faculty_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_faculty_action(faculty_id: str):
+    """Main Admin deletes a faculty account."""
+    if is_supabase_backend_enabled():
+        ok, err = supabase_faculty.delete_faculty_by_admin(
+            access_token=_current_access_token(),
+            faculty_id=faculty_id,
+            ip_address=request.remote_addr,
+        )
+        flash("Faculty account deleted." if ok else (err or "Unable to delete faculty account."), "success" if ok else "danger")
+        return redirect(url_for("main.admin_faculty_page"))
+
+    parsed_id = _parse_entity_id(faculty_id)
+    fac = db.session.get(User, parsed_id) if parsed_id is not None else None
+    if not fac or not fac.is_faculty:
+        abort(404)
+    name = fac.full_name
+    # Preserve notices uploaded by faculty by detaching uploader FK before delete
+    Notice.query.filter_by(uploaded_by=fac.id).update({"uploaded_by": None})
+    db.session.delete(fac)
+    db.session.commit()
+    flash(f"Deleted faculty account for {name}.", "success")
+    return redirect(url_for("main.admin_faculty_page"))
+
+
+# ---------------------------------------------------------------------------
+# Admin: Notice Approval Workflow (Pending / Approved / Rejected)
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/admin/approvals", methods=["GET"])
+@admin_required
+def admin_approvals_page():
+    """Main Admin Notice Approval Queue with Pending, Approved, and Rejected tabs."""
+    active_tab = (request.args.get("tab") or "pending").strip().lower()
+    if active_tab not in ("pending", "approved", "rejected"):
+        active_tab = "pending"
+
+    if is_supabase_backend_enabled():
+        all_notices = supabase_notices.list_notices(access_token=_current_access_token(), include_uploader=True)
+    else:
+        all_notices = Notice.query.order_by(Notice.created_at.desc()).all()
+
+    pending_notices = [n for n in all_notices if (getattr(n, "approval_status", "approved") or "approved") == "pending"]
+    approved_notices = [n for n in all_notices if (getattr(n, "approval_status", "approved") or "approved") == "approved"]
+    rejected_notices = [n for n in all_notices if (getattr(n, "approval_status", "approved") or "approved") == "rejected"]
+
+    tab_map = {
+        "pending": pending_notices,
+        "approved": approved_notices,
+        "rejected": rejected_notices,
+    }
+    return render_template(
+        "admin_approvals.html",
+        active_page="admin_approvals",
+        active_tab=active_tab,
+        notices=tab_map[active_tab],
+        counts={
+            "pending": len(pending_notices),
+            "approved": len(approved_notices),
+            "rejected": len(rejected_notices),
+        },
+    )
+
+
+@main_bp.route("/admin/approvals/<notice_id>/approve", methods=["POST"])
+@admin_required
+def admin_approve_notice_action(notice_id: str):
+    """Main Admin approves a notice and publishes it to students."""
+    admin_user = g.current_user
+    if is_supabase_backend_enabled():
+        try:
+            updated = supabase_notices.approve_notice_record(
+                notice_id=notice_id,
+                access_token=_current_access_token(),
+                admin_id=admin_user.id,
+                ip_address=request.remote_addr,
+            )
+            flash(f"Notice '{updated.title}' approved and published to students.", "success")
+        except Exception as exc:
+            current_app.logger.error("Notice approve error for %s: %s", notice_id, exc)
+            flash("Unable to approve notice.", "danger")
+        return redirect(url_for("main.admin_approvals_page", tab="pending"))
+
+    parsed_id = _parse_entity_id(notice_id)
+    notice = db.session.get(Notice, parsed_id) if parsed_id is not None else None
+    if not notice:
+        abort(404)
+    notice.approval_status = Notice.APPROVAL_APPROVED
+    notice.status = Notice.STATUS_PUBLISHED
+    notice.rejection_reason = None
+    notice.reviewed_by = admin_user.id
+    notice.reviewed_at = datetime.now(timezone.utc)
+    db.session.commit()
+    flash(f"Notice '{notice.title}' approved and published to students.", "success")
+    return redirect(url_for("main.admin_approvals_page", tab="pending"))
+
+
+@main_bp.route("/admin/approvals/<notice_id>/reject", methods=["POST"])
+@admin_required
+def admin_reject_notice_action(notice_id: str):
+    """Main Admin rejects a notice with an explanation."""
+    admin_user = g.current_user
+    reason = request.form.get("rejection_reason", "").strip()
+    if not reason:
+        flash("Please provide a rejection reason before rejecting a notice.", "danger")
+        return redirect(url_for("main.admin_approvals_page", tab="pending"))
+
+    if is_supabase_backend_enabled():
+        try:
+            updated = supabase_notices.reject_notice_record(
+                notice_id=notice_id,
+                access_token=_current_access_token(),
+                admin_id=admin_user.id,
+                reason=reason,
+                ip_address=request.remote_addr,
+            )
+            flash(f"Notice '{updated.title}' has been rejected.", "warning")
+        except Exception as exc:
+            current_app.logger.error("Notice reject error for %s: %s", notice_id, exc)
+            flash("Unable to reject notice.", "danger")
+        return redirect(url_for("main.admin_approvals_page", tab="rejected"))
+
+    parsed_id = _parse_entity_id(notice_id)
+    notice = db.session.get(Notice, parsed_id) if parsed_id is not None else None
+    if not notice:
+        abort(404)
+    notice.approval_status = Notice.APPROVAL_REJECTED
+    notice.status = Notice.STATUS_DRAFT
+    notice.rejection_reason = reason
+    notice.reviewed_by = admin_user.id
+    notice.reviewed_at = datetime.now(timezone.utc)
+    db.session.commit()
+    flash(f"Notice '{notice.title}' has been rejected.", "warning")
+    return redirect(url_for("main.admin_approvals_page", tab="rejected"))
+
+
+# ---------------------------------------------------------------------------
+# Faculty / Teacher Dashboard & Notice Submission
+# ---------------------------------------------------------------------------
+
+@main_bp.route("/faculty/dashboard", methods=["GET"])
+@faculty_required
+def faculty_dashboard():
+    """Dedicated dashboard for teachers showing their submitted notices & approval statuses."""
+    faculty = g.current_user
+    status_filter = (request.args.get("status") or "").strip().lower()
+
+    if is_supabase_backend_enabled():
+        tok = _current_access_token()
+        own_notices = supabase_notices.list_notices(
+            access_token=tok,
+            uploaded_by=faculty.id,
+            include_uploader=True,
+        )
+        categories = supabase_notices.list_categories(access_token=tok)
+    else:
+        own_notices = (
+            Notice.query.filter_by(uploaded_by=faculty.id)
+            .order_by(Notice.created_at.desc())
+            .all()
+        )
+        categories = Category.query.order_by(Category.category_name.asc()).all()
+
+    counts = {
+        "total": len(own_notices),
+        "pending": sum(1 for n in own_notices if (getattr(n, "approval_status", "approved") or "approved") == "pending"),
+        "approved": sum(1 for n in own_notices if (getattr(n, "approval_status", "approved") or "approved") == "approved"),
+        "rejected": sum(1 for n in own_notices if (getattr(n, "approval_status", "approved") or "approved") == "rejected"),
+    }
+    filtered = (
+        [n for n in own_notices if (getattr(n, "approval_status", "approved") or "approved") == status_filter]
+        if status_filter in ("pending", "approved", "rejected")
+        else own_notices
+    )
+
+    return render_template(
+        "faculty_dashboard.html",
+        active_page="faculty_dashboard",
+        faculty=faculty,
+        notices=filtered,
+        counts=counts,
+        categories=categories,
+        selected_status=status_filter,
+    )
+
+
+@main_bp.route("/faculty/upload", methods=["GET"])
+@faculty_required
+def faculty_upload_page():
+    """Render notice submission form for faculty."""
+    if is_supabase_backend_enabled():
+        categories = supabase_notices.list_categories(access_token=_current_access_token())
+    else:
+        categories = Category.query.order_by(Category.category_name.asc()).all()
+    return render_template(
+        "faculty_upload.html",
+        active_page="faculty_upload",
+        categories=categories,
+        notice=None,
+    )
+
+
+@main_bp.route("/faculty/notices/create", methods=["POST"])
+@faculty_required
+def faculty_create_notice_action():
+    """Faculty submits a notice for Main Admin approval (always forced to draft + pending)."""
+    faculty = g.current_user
+    title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip() or None
+    department = request.form.get("department", "").strip() or faculty.department or None
+    venue = request.form.get("venue", "").strip() or None
+    eligibility = request.form.get("eligibility", "").strip() or None
+    category_id = request.form.get("category_id", "").strip() or None
+    event_date = _parse_optional_dt_input(request.form.get("event_date"))
+    deadline = _parse_optional_dt_input(request.form.get("deadline"))
+    uploaded_file = request.files.get("notice_file")
+
+    if len(title) < 3:
+        flash("Notice title must be at least 3 characters.", "danger")
+        return redirect(url_for("main.faculty_upload_page"))
+
+    if is_supabase_backend_enabled():
+        ingest = None
+        if uploaded_file and uploaded_file.filename:
+            ingest, file_err = supabase_notices.ingest_file_for_ocr(
+                uploaded_file,
+                allowed_extensions=current_app.config["ALLOWED_EXTENSIONS"],
+                max_content_length=current_app.config["MAX_CONTENT_LENGTH"],
+                tesseract_cmd=os.getenv("TESSERACT_CMD") or None,
+            )
+            if file_err:
+                flash(file_err, "danger")
+                return redirect(url_for("main.faculty_upload_page"))
+        try:
+            supabase_notices.create_notice_record(
+                access_token=_current_access_token(),
+                admin_id=faculty.id,
+                title=title,
+                description=description,
+                extracted_text=(ingest.get("extracted_text") if ingest else None),
+                event_date=event_date or (ingest.get("event_date") if ingest else None),
+                deadline=deadline or (ingest.get("deadline") if ingest else None),
+                venue=venue or (ingest.get("venue") if ingest else None),
+                department=department,
+                eligibility=eligibility,
+                category_id=category_id,
+                status="draft",
+                approval_status="pending",
+                actor_role="faculty",
+                ingest=ingest,
+                ip_address=request.remote_addr,
+            )
+            flash("Notice submitted successfully and is pending Main Admin approval.", "success")
+            return redirect(url_for("main.faculty_dashboard"))
+        except Exception as exc:
+            current_app.logger.error("Faculty notice submission error: %s", exc)
+            flash("Unable to submit notice. Please try again.", "danger")
+            return redirect(url_for("main.faculty_upload_page"))
+
+    file_meta = None
+    if uploaded_file and uploaded_file.filename:
+        file_meta, file_err = _ingest_notice_file_local(uploaded_file)
+        if file_err:
+            flash(file_err, "danger")
+            return redirect(url_for("main.faculty_upload_page"))
+
+    parsed_cat_id = _parse_entity_id(category_id) if category_id else None
+    notice = Notice(
+        title=title,
+        description=description,
+        original_filename=file_meta["original_filename"] if file_meta else None,
+        stored_filename=file_meta["stored_filename"] if file_meta else None,
+        file_type=file_meta["file_type"] if file_meta else None,
+        extracted_text=file_meta["extracted_text"] if file_meta else None,
+        event_date=event_date,
+        deadline=deadline,
+        venue=venue,
+        department=department,
+        eligibility=eligibility,
+        category_id=parsed_cat_id,
+        status=Notice.STATUS_DRAFT,
+        approval_status=Notice.APPROVAL_PENDING,
+        uploaded_by=faculty.id,
+    )
+    db.session.add(notice)
+    db.session.commit()
+    flash("Notice submitted successfully and is pending Main Admin approval.", "success")
+    return redirect(url_for("main.faculty_dashboard"))
+
+
+@main_bp.route("/faculty/notices/<notice_id>/edit", methods=["GET", "POST"])
+@faculty_required
+def faculty_edit_notice_action(notice_id: str):
+    """Faculty edits their own pending notice only."""
+    faculty = g.current_user
+
+    if is_supabase_backend_enabled():
+        tok = _current_access_token()
+        notice = supabase_notices.get_notice_by_id(notice_id, access_token=tok, include_uploader=True)
+        if not notice or str(notice.uploaded_by) != str(faculty.id):
+            abort(403)
+        if notice.approval_status != "pending":
+            flash("Only pending notices can be edited. Approved or rejected notices are locked.", "warning")
+            return redirect(url_for("main.faculty_dashboard"))
+        if request.method == "POST":
+            title = request.form.get("title", "").strip()
+            if len(title) < 3:
+                flash("Notice title must be at least 3 characters.", "danger")
+                return redirect(url_for("main.faculty_edit_notice_action", notice_id=notice_id))
+            ingest = None
+            uploaded_file = request.files.get("notice_file")
+            if uploaded_file and uploaded_file.filename:
+                ingest, file_err = supabase_notices.ingest_file_for_ocr(
+                    uploaded_file,
+                    allowed_extensions=current_app.config["ALLOWED_EXTENSIONS"],
+                    max_content_length=current_app.config["MAX_CONTENT_LENGTH"],
+                    tesseract_cmd=os.getenv("TESSERACT_CMD") or None,
+                )
+                if file_err:
+                    flash(file_err, "danger")
+                    return redirect(url_for("main.faculty_edit_notice_action", notice_id=notice_id))
+            updates = {
+                "title": title,
+                "description": request.form.get("description", "").strip() or None,
+                "department": request.form.get("department", "").strip() or None,
+                "venue": request.form.get("venue", "").strip() or None,
+                "eligibility": request.form.get("eligibility", "").strip() or None,
+                "category_id": request.form.get("category_id", "").strip() or None,
+                "event_date": _parse_optional_dt_input(request.form.get("event_date")),
+                "deadline": _parse_optional_dt_input(request.form.get("deadline")),
+            }
+            if ingest:
+                updates["extracted_text"] = ingest.get("extracted_text")
+            supabase_notices.update_notice_record(
+                notice_id=notice_id,
+                access_token=tok,
+                admin_id=faculty.id,
+                updates=updates,
+                ingest=ingest,
+                ip_address=request.remote_addr,
+            )
+            flash("Pending notice updated successfully.", "success")
+            return redirect(url_for("main.faculty_dashboard"))
+        categories = supabase_notices.list_categories(access_token=tok)
+        return render_template("faculty_upload.html", active_page="faculty_upload", categories=categories, notice=notice)
+
+    parsed_id = _parse_entity_id(notice_id)
+    notice = db.session.get(Notice, parsed_id) if parsed_id is not None else None
+    if not notice or str(notice.uploaded_by) != str(faculty.id):
+        abort(403)
+    if notice.approval_status != Notice.APPROVAL_PENDING:
+        flash("Only pending notices can be edited. Approved or rejected notices are locked.", "warning")
+        return redirect(url_for("main.faculty_dashboard"))
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        if len(title) < 3:
+            flash("Notice title must be at least 3 characters.", "danger")
+            return redirect(url_for("main.faculty_edit_notice_action", notice_id=notice_id))
+        notice.title = title
+        notice.description = request.form.get("description", "").strip() or None
+        notice.department = request.form.get("department", "").strip() or None
+        notice.venue = request.form.get("venue", "").strip() or None
+        notice.eligibility = request.form.get("eligibility", "").strip() or None
+        cat_raw = request.form.get("category_id", "").strip()
+        notice.category_id = _parse_entity_id(cat_raw) if cat_raw else None
+        notice.event_date = _parse_optional_dt_input(request.form.get("event_date"))
+        notice.deadline = _parse_optional_dt_input(request.form.get("deadline"))
+        db.session.commit()
+        flash("Pending notice updated successfully.", "success")
+        return redirect(url_for("main.faculty_dashboard"))
+    categories = Category.query.order_by(Category.category_name.asc()).all()
+    return render_template("faculty_upload.html", active_page="faculty_upload", categories=categories, notice=notice)
+
+
+@main_bp.route("/faculty/notices/<notice_id>/delete", methods=["POST"])
+@faculty_required
+def faculty_delete_notice_action(notice_id: str):
+    """Faculty deletes their own pending notice only."""
+    faculty = g.current_user
+    if is_supabase_backend_enabled():
+        tok = _current_access_token()
+        notice = supabase_notices.get_notice_by_id(notice_id, access_token=tok, include_uploader=True)
+        if not notice or str(notice.uploaded_by) != str(faculty.id):
+            abort(403)
+        if notice.approval_status != "pending":
+            flash("Only pending notices can be deleted by faculty.", "warning")
+            return redirect(url_for("main.faculty_dashboard"))
+        supabase_notices.delete_notice_and_storage(notice_id=notice_id, access_token=tok, admin_id=faculty.id, ip_address=request.remote_addr)
+        flash("Pending notice deleted.", "success")
+        return redirect(url_for("main.faculty_dashboard"))
+
+    parsed_id = _parse_entity_id(notice_id)
+    notice = db.session.get(Notice, parsed_id) if parsed_id is not None else None
+    if not notice or str(notice.uploaded_by) != str(faculty.id):
+        abort(403)
+    if notice.approval_status != Notice.APPROVAL_PENDING:
+        flash("Only pending notices can be deleted by faculty.", "warning")
+        return redirect(url_for("main.faculty_dashboard"))
+    db.session.delete(notice)
+    db.session.commit()
+    flash("Pending notice deleted.", "success")
+    return redirect(url_for("main.faculty_dashboard"))
