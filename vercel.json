@@ -1,16 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "index.py": {
-      "maxDuration": 30
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/((?!static/|sw\\.js).*)",
-      "destination": "/index.py"
-    }
-  ],
   "headers": [
     {
       "source": "/sw.js",

@@ -85,11 +85,11 @@ function initSearchAndFilters() {
             const desc = (card.dataset.description || "").toLowerCase();
             const ext = (card.dataset.extracted || "").toLowerCase();
 
-            const matchesSearch = !query ||
-                                  title.includes(query) ||
-                                  dept.includes(query) ||
-                                  desc.includes(query) ||
-                                  ext.includes(query) ||
+            const matchesSearch = !query || 
+                                  title.includes(query) || 
+                                  dept.includes(query) || 
+                                  desc.includes(query) || 
+                                  ext.includes(query) || 
                                   cat.includes(query);
             const matchesCategory = activeCategory === "all" || cat === activeCategory.toLowerCase();
             const matchesDepartment = activeDepartment === "all" || dept.includes(activeDepartment.toLowerCase());

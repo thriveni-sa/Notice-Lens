@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140" width="100%" height="auto" fill="none">
   <!-- Sky / Background Soft Aura -->
   <ellipse cx="120" cy="130" rx="110" ry="40" fill="#f0f7ff" opacity="0.8"/>
-
+  
   <!-- Left Trees & Bushes -->
   <circle cx="15" cy="100" r="16" fill="#4ade80" opacity="0.9"/>
   <circle cx="30" cy="108" r="14" fill="#22c55e"/>
   <circle cx="42" cy="115" r="10" fill="#16a34a"/>
   <rect x="20" y="112" width="5" height="18" fill="#a16207" rx="2"/>
-
+  
   <!-- Right Trees & Bushes -->
   <circle cx="225" cy="100" r="16" fill="#4ade80" opacity="0.9"/>
   <circle cx="210" cy="108" r="14" fill="#22c55e"/>
@@ -44,13 +44,13 @@
 
   <!-- Central Building Core -->
   <rect x="90" y="55" width="60" height="73" fill="#ffffff" stroke="#60a5fa" stroke-width="2"/>
-
+  
   <!-- Central Columns / Portico -->
   <rect x="98" y="75" width="5" height="53" fill="#dbeafe"/>
   <rect x="110" y="75" width="5" height="53" fill="#dbeafe"/>
   <rect x="125" y="75" width="5" height="53" fill="#dbeafe"/>
   <rect x="137" y="75" width="5" height="53" fill="#dbeafe"/>
-
+  
   <!-- Main Entrance Door -->
   <path d="M114 128 L114 105 Q120 100 126 105 L126 128 Z" fill="#1e40af"/>
 
@@ -77,3 +77,4 @@
   <rect x="42" y="128" width="156" height="3" fill="#e2e8f0"/>
   <rect x="38" y="131" width="164" height="3" fill="#cbd5e1"/>
 </svg>
+

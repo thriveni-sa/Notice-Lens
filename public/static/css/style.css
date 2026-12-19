@@ -15,13 +15,13 @@
     --brand-blue-dark: #1E40AF;
     --brand-blue-light: #EFF6FF;
     --brand-blue-ring: rgba(37, 99, 235, 0.16);
-
+    
     --navy-deep: #101D5A;
     --navy-900: #0f172a;
     --navy-800: #1e293b;
     --navy-700: #334155;
     --navy-600: #475569;
-
+    
     --accent-blue: #0284c7;
     --accent-sky: #e0f2fe;
     --accent-indigo: #6366f1;
@@ -6189,3 +6189,11 @@ body.admin-dark-theme .banner-sub {
     font-weight: 700;
     cursor: pointer;
 }
+
+
+
+
+
+
+
+

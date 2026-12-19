@@ -35,20 +35,24 @@ class VercelDeploymentTests(unittest.TestCase):
 
     def test_vercel_config_and_python_version_files(self):
         vercel_cfg = json.loads((BASE_DIR / "vercel.json").read_text(encoding="utf-8"))
-        self.assertIn("functions", vercel_cfg)
-        self.assertIn("index.py", vercel_cfg["functions"])
-        rewrites = vercel_cfg.get("rewrites", [])
-        self.assertTrue(any(r.get("destination") == "/index.py" for r in rewrites))
+        # Zero-config Flask preset uses root index.py automatically; avoid invalid
+        # functions patterns or /index.py negative-lookahead rewrites that break Vercel builds.
+        self.assertNotIn("functions", vercel_cfg)
+        self.assertNotIn("rewrites", vercel_cfg)
 
         headers_map = {h["source"]: h["headers"] for h in vercel_cfg.get("headers", [])}
         self.assertIn("/sw.js", headers_map)
         self.assertTrue(
             any(item.get("key") == "Service-Worker-Allowed" and item.get("value") == "/" for item in headers_map["/sw.js"])
         )
+        self.assertIn("/static/(.*)", headers_map)
 
         pyproject = (BASE_DIR / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('name = "noticelens"', pyproject)
-        self.assertIn("3.13", pyproject)
+        self.assertIn('requires-python = ">=3.13,<3.14"', pyproject)
+        self.assertIn("dependencies = [", pyproject)
+        for dep in ("Flask>=", "Werkzeug>=", "supabase>=", "pypdf>=", "Pillow>=", "Flask-SQLAlchemy>="):
+            self.assertIn(dep, pyproject)
         self.assertEqual((BASE_DIR / ".python-version").read_text(encoding="utf-8").strip(), "3.13")
 
     def test_requirements_production_clean(self):
