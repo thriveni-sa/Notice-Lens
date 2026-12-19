@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Student Portal Login – NoticeLens{% endblock %}
+{% block title %}Student &amp; Faculty Login – NoticeLens{% endblock %}
 
 {% block content %}
 <div class="container-narrow nl-auth-stage">
@@ -9,8 +9,8 @@
             <div style="width: 46px; height: 46px; margin: 0 auto 0.65rem; display: flex; align-items: center; justify-content: center; background: #EEF2FF; border-radius: 12px; border: 1px solid #C7D2FE;">
                 <span style="font-size: 1.45rem;">🎓</span>
             </div>
-            <h1 style="font-size: 1.45rem; font-weight: 800; color: #101D5A; margin-bottom: 0.2rem;">Student Portal Login</h1>
-            <p style="color: #64748B; font-size: 0.85rem;">SJC Institute of Technology Notice Intelligence Platform</p>
+            <h1 style="font-size: 1.45rem; font-weight: 800; color: #101D5A; margin-bottom: 0.2rem;">Student &amp; Faculty Login</h1>
+            <p style="color: #64748B; font-size: 0.85rem;">Sign in to your SJC Institute of Technology NoticeLens portal</p>
         </div>
 
         <!-- Quick Demo Switcher -->
@@ -35,7 +35,7 @@
                     College Email Address or Student USN
                 </label>
                 <input type="text" id="loginEmail" name="email" class="form-control" 
-                       placeholder="e.g. sharanya@sjcit.ac.in or 1SJ22CS001" 
+                       placeholder="e.g. faculty@sjcit.ac.in, student@sjcit.ac.in, or USN" 
                        required autofocus
                        style="width: 100%; padding: 0.6rem 0.85rem; border: 1px solid #DCE6FF; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
             </div>
@@ -58,7 +58,7 @@
             </div>
 
             <button type="submit" class="btn btn-hero-student" style="width: 100%; justify-content: center; padding: 0.72rem; font-size: 0.95rem; border-radius: 8px; cursor: pointer;">
-                <span>🎓 Enter Student Portal</span>
+                <span>🎓 Enter Portal</span>
             </button>
         </form>
 
@@ -86,7 +86,7 @@
         </div>
         <div class="modal-body">
             <p style="font-size: 0.88rem; color: var(--navy-700); line-height: 1.55; margin-bottom: 1rem;">
-                Enter your registered student email address and we will send you a secure password reset link.
+                Enter your registered email address and we will send you a secure password reset link.
             </p>
             <form action="{{ url_for('main.forgot_password_action') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

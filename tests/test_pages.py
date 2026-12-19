@@ -78,7 +78,7 @@ class FrontendPagesTestCase(unittest.TestCase):
         self.assertIn("NoticeLens", html)
         self.assertIn("Transform College Circulars into", html)
         self.assertIn("Actionable Intelligence", html)
-        self.assertIn("Student Portal", html)
+        self.assertIn("Student &amp; Faculty Portal", html)
         self.assertIn("Admin Command Center", html)
         self.assertIn("How NoticeLens Works", html)
 
@@ -240,7 +240,7 @@ class FrontendPagesTestCase(unittest.TestCase):
         portal_resp = self.client.get("/login/student")
         self.assertEqual(portal_resp.status_code, 200)
         portal_html = portal_resp.get_data(as_text=True)
-        self.assertIn("Enter Student Portal", portal_html)
+        self.assertIn("Student &amp; Faculty Login", portal_html)
         self.assertIn("Back to Home", portal_html)
         self.assertNotIn('<nav class="nav-links">', portal_html)
         self.assertNotIn("Register Account", portal_html)
