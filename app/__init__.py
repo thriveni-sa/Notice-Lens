@@ -42,6 +42,19 @@ def create_app(config_name=None):
             if os.getenv("SESSION_COOKIE_SECURE") is None:
                 app.config["SESSION_COOKIE_SECURE"] = True
             app.config["PREFERRED_URL_SCHEME"] = "https"
+            # Vercel does not run MySQL; auto-enable Supabase when keys are present and flag is unset.
+            if os.getenv("USE_SUPABASE_BACKEND") is None:
+                has_sb_url = bool((os.getenv("SUPABASE_URL") or app.config.get("SUPABASE_URL") or "").strip())
+                has_sb_key = bool(
+                    (
+                        os.getenv("SUPABASE_PUBLISHABLE_KEY")
+                        or os.getenv("SUPABASE_ANON_KEY")
+                        or app.config.get("SUPABASE_PUBLISHABLE_KEY")
+                        or ""
+                    ).strip()
+                )
+                if has_sb_url and has_sb_key:
+                    app.config["USE_SUPABASE_BACKEND"] = True
             if app.config.get("USE_SUPABASE_BACKEND"):
                 app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{Path(tempfile.gettempdir()) / 'noticelens_supabase_unused.db'}"
 
@@ -285,6 +298,15 @@ def register_error_handlers(app: Flask):
     def handle_operational_error(error):
         db.session.rollback()
         logger.critical("Database operational error (connection refused / timeout): %s", error)
+        if is_vercel_runtime():
+            msg = (
+                "Supabase backend is not configured on Vercel. Please set SUPABASE_URL, "
+                "SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY, and USE_SUPABASE_BACKEND=True "
+                "in Vercel Project Settings -> Environment Variables, then redeploy."
+            )
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({"error": "Service Unavailable", "message": msg}), 503
+            return msg, 503
         if request.path.startswith("/api/") or request.is_json:
             return jsonify({
                 "error": "Service Unavailable",

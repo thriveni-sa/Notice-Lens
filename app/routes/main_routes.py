@@ -4753,12 +4753,24 @@ def search_notices_api():
 
 @main_bp.route("/api/health", methods=["GET"])
 def health_check():
-    """Health check endpoint to verify frontend-backend communication."""
+    """Health check endpoint to verify frontend-backend communication and non-secret env status."""
+    from config import is_vercel_runtime
+    from app.services.supabase_client import get_supabase_settings
+
+    sb_url, sb_pub_key, sb_srv_key, _ = get_supabase_settings()
     return jsonify({
         "status": "healthy",
         "service": "NoticeLens Intelligence Platform",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "phase": "Phase 6 - Notice Intelligence & Search Complete"
+        "phase": "Phase 6 - Notice Intelligence & Search Complete",
+        "config": {
+            "vercel_runtime": is_vercel_runtime(),
+            "use_supabase_backend_flag": bool(current_app.config.get("USE_SUPABASE_BACKEND", False)),
+            "supabase_url_set": bool(sb_url),
+            "supabase_publishable_key_set": bool(sb_pub_key),
+            "supabase_service_role_set": bool(sb_srv_key),
+            "supabase_backend_enabled": is_supabase_backend_enabled(),
+        },
     }), 200
 
 

@@ -109,6 +109,57 @@ class VercelDeploymentTests(unittest.TestCase):
             )
             self.assertEqual(home_resp.status_code, 200)
 
+    def test_vercel_auto_enables_supabase_and_reports_non_secret_health_flags(self):
+        env_overrides = {
+            "VERCEL": "1",
+            "VERCEL_ENV": "production",
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_unit_test_placeholder",
+            "SECRET_KEY": "vercel-unit-test-secret-key",
+        }
+        cleaned_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("USE_SUPABASE_BACKEND", "SUPABASE_SERVICE_ROLE_KEY")
+        }
+        cleaned_env.update(env_overrides)
+
+        with patch.dict(os.environ, cleaned_env, clear=True):
+            app = create_app("production")
+            app.config["SUPABASE_URL"] = "https://example.supabase.co"
+            app.config["SUPABASE_PUBLISHABLE_KEY"] = "sb_publishable_unit_test_placeholder"
+            app.config["SUPABASE_SERVICE_ROLE_KEY"] = ""
+            self.assertTrue(app.config["USE_SUPABASE_BACKEND"])
+            client = app.test_client()
+            resp = client.get("/api/health")
+            self.assertEqual(resp.status_code, 200)
+            payload = resp.get_json()
+            cfg = payload.get("config", {})
+            self.assertTrue(cfg["vercel_runtime"])
+            self.assertTrue(cfg["supabase_url_set"])
+            self.assertTrue(cfg["supabase_publishable_key_set"])
+            self.assertTrue(cfg["supabase_backend_enabled"])
+            self.assertFalse(cfg["supabase_service_role_set"])
+            self.assertNotIn("sb_publishable_unit_test_placeholder", resp.get_data(as_text=True))
+
+        # When Supabase keys are missing on Vercel, error message must guide Vercel env setup (not MySQL).
+        missing_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("USE_SUPABASE_BACKEND", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY")
+        }
+        missing_env.update({"VERCEL": "1", "VERCEL_ENV": "production", "SECRET_KEY": "vercel-unit-test-secret-key"})
+        with patch.dict(os.environ, missing_env, clear=True):
+            app_missing = create_app("production")
+            app_missing.config["USE_SUPABASE_BACKEND"] = False
+            app_missing.config["SUPABASE_URL"] = ""
+            app_missing.config["SUPABASE_PUBLISHABLE_KEY"] = ""
+            app_missing.config["SUPABASE_SERVICE_ROLE_KEY"] = ""
+            client_missing = app_missing.test_client()
+            resp_home = client_missing.get("/")
+            self.assertEqual(resp_home.status_code, 503)
+            body = resp_home.get_data(as_text=True)
+            self.assertIn("SUPABASE_URL", body)
+            self.assertNotIn("MySQL", body)
+
     def test_public_static_parity(self):
         app_static = BASE_DIR / "app" / "static"
         pub_static = BASE_DIR / "public" / "static"
