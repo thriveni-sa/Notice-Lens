@@ -4933,15 +4933,16 @@ def _ingest_notice_file_local(uploaded_file) -> tuple[Optional[dict], Optional[s
     uploaded_file.save(save_path)
     ext = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else "pdf"
     ocr_svc = OCRService(tesseract_cmd=os.getenv("TESSERACT_CMD") or None)
-    result = ocr_svc.process_document(save_path, file_type=ext)
+    result = ocr_svc.process_document(save_path)
+    meta = result.get("candidate_metadata") or {}
     return {
         "original_filename": original_name,
         "stored_filename": stored_name,
         "file_type": ext,
         "extracted_text": (result.get("extracted_text") or result.get("text") or "").strip(),
-        "event_date": result.get("event_date"),
-        "deadline": result.get("deadline"),
-        "venue": result.get("venue"),
+        "event_date": meta.get("event_date") or result.get("event_date"),
+        "deadline": meta.get("deadline") or result.get("deadline"),
+        "venue": meta.get("venue") or result.get("venue"),
     }, None
 
 
